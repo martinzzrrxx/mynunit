@@ -28,6 +28,8 @@ dotnet run --project src/MyNUnit.Desktop
 
 Category filters 中的 **Presets…** 可以按名称保存和加载包含、排除、匹配方式和高级规则。源码路径映射在点击 **Apply mapping** 后保存。在 Windows 上，这些设置放在 `%LOCALAPPDATA%\MyNUnit\settings.json`。
 
+关闭窗口时会保存窗口大小、最大化状态和三条分隔线的比例，下次启动时恢复。右侧分隔线在测试详情与源码预览之间分配空间。
+
 在 **Run output** 页签可导出最近一次运行的 NUnit 结果 XML 或完整的 Console / Trace 日志。停止运行后，已收到的日志仍可导出。有最终报告时才会启用 XML 导出。
 
 ## 命令行 Runner

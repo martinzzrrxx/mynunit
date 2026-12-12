@@ -10,10 +10,14 @@ internal sealed record AssemblySelection(string Search, bool MatchAll, string Ad
     public static AssemblySelection Empty { get; } = new("", false, "", [], [], []);
 }
 
+internal sealed record WindowLayout(double Width, double Height, bool Maximized,
+    double ExplorerWidthRatio, double TestTreeHeightRatio, double DetailsHeightRatio);
+
 internal sealed record DesktopSettings(string[] RecentAssemblies, CategoryPreset[] Presets, string BuildRoot, string LocalRoot)
 {
     public static DesktopSettings Empty { get; } = new([], [], "", "");
     public Dictionary<string, AssemblySelection> AssemblySelections { get; init; } = new();
+    public WindowLayout? WindowLayout { get; init; }
 }
 
 internal sealed class SettingsStore(string path)

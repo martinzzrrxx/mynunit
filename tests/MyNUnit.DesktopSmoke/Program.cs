@@ -283,6 +283,28 @@ await session.Dispatch<int>(async () =>
             test.IsChecked = false;
         visibleCases[^1].IsChecked = true;
         var checkedName = visibleCases[^1].Name;
+
+        var tabs = window.FindControl<TabControl>("DetailsTabs")!;
+        tabs.SelectedIndex = 0;
+        window.Width = 1130;
+        window.Height = 715;
+        Dispatcher.UIThread.RunJobs();
+        var originalPanels = PanelMeasurements(window);
+        var sourceToolbar = window.FindControl<Grid>("SourceToolbar")!;
+        var sourceViewport = window.FindControl<Border>("SourceViewport")!;
+        var toolbarHeight = sourceToolbar.Bounds.Height;
+        var viewportHeight = sourceViewport.Bounds.Height;
+        DragSplitter("WorkspaceSplitter", new Vector(80, 0));
+        DragSplitter("ExplorerSplitter", new Vector(0, -60));
+        DragSplitter("DetailSplitter", new Vector(0, -80));
+        var expectedPanels = PanelMeasurements(window);
+        Require(expectedPanels.Explorer > originalPanels.Explorer + 60 &&
+            expectedPanels.Tests < originalPanels.Tests - 40 && expectedPanels.Details < originalPanels.Details - 60,
+            "Dragging the splitters did not resize their panels.");
+        Require(Math.Abs(toolbarHeight - sourceToolbar.Bounds.Height) <= 1 && sourceViewport.Bounds.Height > viewportHeight + 60,
+            "Dragging the right splitter did not grow the source preview while leaving its toolbar at the same height.");
+        var expectedSize = window.ClientSize;
+        tabs.SelectedIndex = 1;
         window.Close();
 
         var restored = new Workspace(settingsStore);
@@ -290,6 +312,9 @@ await session.Dispatch<int>(async () =>
         restoredWindow.Show();
         try
         {
+            Dispatcher.UIThread.RunJobs();
+            Require(expectedSize == restoredWindow.ClientSize, $"Window size was not restored: {restoredWindow.ClientSize}.");
+            RequirePanelRatios(restoredWindow);
             while (restored.IsBusy)
                 await Task.Delay(25, timeout.Token);
             Require(restored.LoadedAssemblyPath == lastPath && restored.CanRun && restored.CanRunCheckedMatches,
@@ -331,10 +356,32 @@ await session.Dispatch<int>(async () =>
             restored.SavePreset();
             Require(restored.Presets.Count == 2 && restored.SelectedPreset?.Name == "WORKDAY",
                 "Saving an existing preset name created a duplicate.");
+            restoredWindow.Width = 1180;
+            restoredWindow.Height = 760;
+            Dispatcher.UIThread.RunJobs();
+            RequirePanelRatios(restoredWindow);
+            expectedSize = restoredWindow.ClientSize;
+            restoredWindow.WindowState = WindowState.Maximized;
         }
         finally
         {
             restoredWindow.Close();
+        }
+
+        var maximizedWindow = new MainWindow(new Workspace(settingsStore), null);
+        maximizedWindow.Show();
+        try
+        {
+            Require(maximizedWindow.WindowState == WindowState.Maximized, "The maximized state was not restored.");
+            maximizedWindow.WindowState = WindowState.Normal;
+            Dispatcher.UIThread.RunJobs();
+            Require(maximizedWindow.ClientSize == expectedSize, "Maximizing the window discarded its normal size.");
+            while (maximizedWindow.DataContext is Workspace { IsBusy: true })
+                await Task.Delay(25, timeout.Token);
+        }
+        finally
+        {
+            maximizedWindow.Close();
         }
 
         void RequireSelection()
@@ -346,6 +393,37 @@ await session.Dispatch<int>(async () =>
                 "The assembly's last search and category filters were not restored.");
             Require(FindCases(restored.TestTree).Where(test => test.IsChecked).Select(test => test.Name)
                 .SequenceEqual([checkedName]), "The assembly's checked tests were not restored.");
+        }
+
+        void DragSplitter(string name, Vector offset)
+        {
+            var splitter = window.FindControl<GridSplitter>(name)!;
+            var point = splitter.TranslatePoint(new Point(splitter.Bounds.Width / 2, splitter.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(point);
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseMove(point + offset, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(point + offset, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        void RequirePanelRatios(MainWindow target)
+        {
+            var actual = PanelMeasurements(target);
+            Require(Math.Abs(actual.Explorer / actual.Width - expectedPanels.Explorer / expectedPanels.Width) < 0.004 &&
+                Math.Abs(actual.Tests / actual.LeftHeight - expectedPanels.Tests / expectedPanels.LeftHeight) < 0.004 &&
+                Math.Abs(actual.Details / actual.RightHeight - expectedPanels.Details / expectedPanels.RightHeight) < 0.004,
+                $"Panel proportions changed from {expectedPanels} to {actual}.");
+        }
+
+        static (double Explorer, double Width, double Tests, double LeftHeight, double Details, double RightHeight)
+            PanelMeasurements(MainWindow target)
+        {
+            var columns = target.FindControl<Grid>("WorkspacePanels")!.ColumnDefinitions;
+            var explorer = target.FindControl<Grid>("ExplorerPanels")!.RowDefinitions;
+            var details = target.FindControl<Grid>("DetailPanels")!.RowDefinitions;
+            return (columns[0].ActualWidth, columns[0].ActualWidth + columns[2].ActualWidth,
+                explorer[0].ActualHeight, explorer[0].ActualHeight + explorer[2].ActualHeight,
+                details[1].ActualHeight, details[1].ActualHeight + details[3].ActualHeight);
         }
     }
 }, timeout.Token).WaitAsync(timeout.Token);

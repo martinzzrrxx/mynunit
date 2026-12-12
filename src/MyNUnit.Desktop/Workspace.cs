@@ -55,6 +55,7 @@ internal sealed class Workspace : Bindable
             assemblyPath = recentAssemblies.FirstOrDefault() ?? "";
             Source.BuildRoot = settings.BuildRoot;
             Source.LocalRoot = settings.LocalRoot;
+            WindowLayout = settings.WindowLayout;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -80,6 +81,7 @@ internal sealed class Workspace : Bindable
                 RefreshControls();
         }
     }
+    public WindowLayout? WindowLayout { get; private set; }
     public string LoadedAssemblyName => Path.GetFileName(loadedAssembly) ?? "";
     public string? LoadedAssemblyPath => loadedAssembly;
     public string Search { get => search; set { if (Set(ref search, value)) UpdateFilterSelection(); } }
@@ -357,6 +359,12 @@ internal sealed class Workspace : Bindable
         Source.Load();
         if (SaveSettings(settings => settings with { BuildRoot = Source.BuildRoot, LocalRoot = Source.LocalRoot }))
             Status = "Saved the source path mapping.";
+    }
+
+    public void SaveWindowLayout(WindowLayout layout)
+    {
+        if (layout != WindowLayout && SaveSettings(settings => settings with { WindowLayout = layout }))
+            WindowLayout = layout;
     }
 
     private bool SaveSettings(Func<DesktopSettings, DesktopSettings> update, bool refreshPresets = false)

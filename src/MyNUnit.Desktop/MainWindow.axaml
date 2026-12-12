@@ -74,13 +74,13 @@
                 </StackPanel>
             </Grid>
         </Border>
-        <Grid Grid.Row="1" Margin="8" ColumnSpacing="4">
+        <Grid x:Name="WorkspacePanels" Grid.Row="1" Margin="8" ColumnSpacing="4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="42*" MinWidth="345" />
                 <ColumnDefinition Width="4" />
                 <ColumnDefinition Width="58*" MinWidth="340" />
             </Grid.ColumnDefinitions>
-            <Grid RowSpacing="4">
+            <Grid x:Name="ExplorerPanels" RowSpacing="4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="3*" MinHeight="135" />
                     <RowDefinition Height="4" />
@@ -123,7 +123,7 @@
                         </TreeView>
                     </Grid>
                 </Border>
-                <GridSplitter Grid.Row="1" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" Background="#2A3948" />
+                <GridSplitter x:Name="ExplorerSplitter" Grid.Row="1" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" Background="#2A3948" />
                 <Border Grid.Row="2" Background="#192431" CornerRadius="5" Padding="8">
                     <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="3" IsEnabled="{Binding CanEdit}">
                         <Grid ColumnDefinitions="*,Auto">
@@ -198,42 +198,48 @@
                     </Grid>
                 </Border>
             </Grid>
-            <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Background="#2A3948" />
+            <GridSplitter x:Name="WorkspaceSplitter" Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Background="#2A3948" />
             <Border Grid.Column="2" Background="#192431" CornerRadius="5" Padding="8">
                 <TabControl x:Name="DetailsTabs">
                     <TabItem Header="Test details">
-                        <Grid RowDefinitions="Auto,*,4,Auto,*" RowSpacing="5" Margin="0,5,0,0">
+                        <Grid x:Name="DetailPanels" RowSpacing="5" Margin="0,5,0,0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" MinHeight="84" />
+                                <RowDefinition Height="4" />
+                                <RowDefinition Height="*" MinHeight="116" />
+                            </Grid.RowDefinitions>
                             <TextBlock Classes="section" Text="{Binding SelectedTitle}" TextTrimming="CharacterEllipsis"
                                        IsVisible="{Binding HasSelectedTest}" />
                             <TextBox x:Name="FailureDetails" Grid.Row="1" Text="{Binding SelectedDetail, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
                                      TextWrapping="Wrap" FontFamily="monospace" />
-                            <GridSplitter Grid.Row="2" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" Background="#2A3948" />
-                            <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
-                                <ComboBox ItemsSource="{Binding Source.Frames}" SelectedItem="{Binding Source.SelectedFrame, Mode=TwoWay}"
-                                          PlaceholderText="Stack frame" HorizontalAlignment="Stretch">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate x:DataType="local:SourceFrame">
-                                            <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding BuildPath}" />
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                                <Button Grid.Column="1" Content="Open source" IsEnabled="{Binding Source.CanOpen}" Click="OpenSource" />
-                                <Button Grid.Column="2" Content="Path mapping…">
-                                    <Button.Flyout>
-                                        <Flyout Placement="Top">
-                                            <StackPanel Width="310" Spacing="5">
-                                                <TextBox Text="{Binding Source.BuildRoot, Mode=TwoWay}" PlaceholderText="Source root at build time" />
-                                                <TextBox Text="{Binding Source.LocalRoot, Mode=TwoWay}" PlaceholderText="Local source root" />
-                                                <Button Content="Apply mapping" Click="ApplySourceMapping" />
-                                            </StackPanel>
-                                        </Flyout>
-                                    </Button.Flyout>
-                                </Button>
-                            </Grid>
-                            <Grid Grid.Row="4" RowDefinitions="Auto,*" RowSpacing="4">
-                                <TextBlock Classes="muted" Text="{Binding Source.Message}" TextTrimming="CharacterEllipsis"
+                            <GridSplitter x:Name="DetailSplitter" Grid.Row="2" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" Background="#2A3948" />
+                            <Grid Grid.Row="3" RowDefinitions="Auto,Auto,*" RowSpacing="4">
+                                <Grid x:Name="SourceToolbar" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
+                                    <ComboBox ItemsSource="{Binding Source.Frames}" SelectedItem="{Binding Source.SelectedFrame, Mode=TwoWay}"
+                                              PlaceholderText="Stack frame" HorizontalAlignment="Stretch">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="local:SourceFrame">
+                                                <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding BuildPath}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <Button Grid.Column="1" Content="Open source" IsEnabled="{Binding Source.CanOpen}" Click="OpenSource" />
+                                    <Button Grid.Column="2" Content="Path mapping…">
+                                        <Button.Flyout>
+                                            <Flyout Placement="Top">
+                                                <StackPanel Width="310" Spacing="5">
+                                                    <TextBox Text="{Binding Source.BuildRoot, Mode=TwoWay}" PlaceholderText="Source root at build time" />
+                                                    <TextBox Text="{Binding Source.LocalRoot, Mode=TwoWay}" PlaceholderText="Local source root" />
+                                                    <Button Content="Apply mapping" Click="ApplySourceMapping" />
+                                                </StackPanel>
+                                            </Flyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </Grid>
+                                <TextBlock Grid.Row="1" Classes="muted" Text="{Binding Source.Message}" TextTrimming="CharacterEllipsis"
                                            ToolTip.Tip="{Binding Source.Message}" />
-                                <Border Grid.Row="1" Background="#101720" CornerRadius="4">
+                                <Border x:Name="SourceViewport" Grid.Row="2" Background="#101720" CornerRadius="4">
                                     <ScrollViewer HorizontalScrollBarVisibility="Auto">
                                         <ItemsControl ItemsSource="{Binding Source.Lines}">
                                             <ItemsControl.ItemTemplate>

@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -9,17 +10,77 @@ namespace MyNUnit.Desktop;
 internal sealed partial class MainWindow : Window
 {
     private readonly Workspace workspace;
+    private Size normalWindowSize;
+    private bool restoreMaximized;
 
     public MainWindow(Workspace workspace, string? assembly)
     {
         this.workspace = workspace;
         InitializeComponent();
         DataContext = workspace;
+        RestoreWindowLayout(workspace.WindowLayout);
+        normalWindowSize = new Size(Width, Height);
+        SizeChanged += (_, e) =>
+        {
+            if (WindowState == WindowState.Normal && e.NewSize is { Width: > 0, Height: > 0 })
+                normalWindowSize = e.NewSize;
+        };
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == WindowStateProperty && WindowState is WindowState.Normal or WindowState.Maximized)
+                restoreMaximized = WindowState == WindowState.Maximized;
+        };
+        Closing += (_, _) => SaveWindowLayout();
         var startupAssembly = string.IsNullOrWhiteSpace(assembly) ? workspace.AssemblyPath : assembly;
         if (!string.IsNullOrWhiteSpace(startupAssembly))
             Opened += async (_, _) => await OpenAssemblyAsync(startupAssembly);
         Closed += (_, _) => workspace.Close();
     }
+
+    private void RestoreWindowLayout(WindowLayout? layout)
+    {
+        if (layout is null)
+            return;
+
+        if (double.IsFinite(layout.Width) && layout.Width > 0)
+            Width = Math.Max(MinWidth, layout.Width);
+        if (double.IsFinite(layout.Height) && layout.Height > 0)
+            Height = Math.Max(MinHeight, layout.Height);
+
+        if (layout.ExplorerWidthRatio is > 0 and < 1)
+        {
+            WorkspacePanels.ColumnDefinitions[0].Width = Star(layout.ExplorerWidthRatio);
+            WorkspacePanels.ColumnDefinitions[2].Width = Star(1 - layout.ExplorerWidthRatio);
+        }
+        if (layout.TestTreeHeightRatio is > 0 and < 1)
+        {
+            ExplorerPanels.RowDefinitions[0].Height = Star(layout.TestTreeHeightRatio);
+            ExplorerPanels.RowDefinitions[2].Height = Star(1 - layout.TestTreeHeightRatio);
+        }
+        if (layout.DetailsHeightRatio is > 0 and < 1)
+        {
+            DetailPanels.RowDefinitions[1].Height = Star(layout.DetailsHeightRatio);
+            DetailPanels.RowDefinitions[3].Height = Star(1 - layout.DetailsHeightRatio);
+        }
+
+        restoreMaximized = layout.Maximized;
+        if (restoreMaximized)
+            WindowState = WindowState.Maximized;
+    }
+
+    private void SaveWindowLayout()
+    {
+        var columns = WorkspacePanels.ColumnDefinitions;
+        var explorer = ExplorerPanels.RowDefinitions;
+        var details = DetailPanels.RowDefinitions;
+        var size = WindowState == WindowState.Normal && ClientSize is { Width: > 0, Height: > 0 } ? ClientSize : normalWindowSize;
+        workspace.SaveWindowLayout(new WindowLayout(size.Width, size.Height, restoreMaximized,
+            Ratio(columns[0].Width, columns[2].Width), Ratio(explorer[0].Height, explorer[2].Height),
+            Ratio(details[1].Height, details[3].Height)));
+    }
+
+    private static GridLength Star(double weight) => new(weight, GridUnitType.Star);
+    private static double Ratio(GridLength first, GridLength second) => first.Value / (first.Value + second.Value);
 
     private async void Browse(object? sender, RoutedEventArgs e)
     {
