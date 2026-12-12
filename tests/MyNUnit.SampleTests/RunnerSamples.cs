@@ -1,0 +1,50 @@
+using System.Diagnostics;
+using NUnit.Framework;
+
+namespace MyNUnit.SampleTests;
+
+[TestFixture]
+[Category("Smoke")]
+[Parallelizable(ParallelScope.All)]
+public sealed class RunnerSamples
+{
+    [TestCase(1)]
+    [TestCase(2)]
+    [Category("Network")]
+    public async Task WritesAllOutput(int value)
+    {
+        await Task.Yield();
+        Console.WriteLine($"console-{value}");
+        Console.Error.WriteLine($"error-{value}");
+        Trace.WriteLine($"trace-{value}");
+        Trace.TraceInformation($"trace-info-{value}");
+        TestContext.Out.WriteLine($"context-out-{value}");
+        TestContext.Progress.WriteLine($"progress-{value}");
+    }
+
+    [Test]
+    [Category("Quarantined")]
+    [Category("Network")]
+    public void FailsWithSourceLocation() =>
+        Assert.That(41, Is.EqualTo(42), "sample failure");
+
+    [Test]
+    [Category("Skip")]
+    [Ignore("sample skip")]
+    public void Skips() { }
+
+    [Test]
+    [Category("LongRunning")]
+    public async Task WaitsAfterWritingTrace()
+    {
+        Trace.WriteLine("sample running");
+        await Task.Delay(TimeSpan.FromSeconds(30));
+    }
+}
+
+[TestFixture]
+public sealed class UncategorizedSamples
+{
+    [Test]
+    public void Passes() => Assert.Pass();
+}
