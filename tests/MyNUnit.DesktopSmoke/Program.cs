@@ -31,6 +31,11 @@ await session.Dispatch<int>(async () =>
     {
         workspace.Search = "";
         workspace.AdvancedRule = "";
+        workspace.AssemblyPath = Path.Combine(Path.GetDirectoryName(path)!, $"{Guid.NewGuid():N}.dll");
+        await workspace.DiscoverAsync();
+        Require(!workspace.CanRun && workspace.Status.Contains("not found", StringComparison.OrdinalIgnoreCase),
+            $"The missing assembly did not produce a usable error. {workspace.Status}");
+
         workspace.AssemblyPath = path;
         await workspace.DiscoverAsync();
         Require(workspace.CanRun, workspace.Status);
@@ -62,6 +67,45 @@ await session.Dispatch<int>(async () =>
         Require(!expectCode || detail.Contains("Error code: 12345", StringComparison.Ordinal),
             "The failure detail did not contain the legacy error code.");
         Require(workspace.Source.Lines.Any(line => line.IsTarget), "The source preview did not load the failed line.");
+
+        await workspace.RerunFailedAsync();
+        Require(workspace.Status == "1 completed · 1 failed" && failure.Outcome == "Failed",
+            $"Rerun failed did not return a fresh result. {workspace.Status}");
+
+        workspace.Search = "RequiresSetup";
+        var setup = FindCases(workspace.TestTree).Single();
+        workspace.SelectedNode = setup;
+        await workspace.RunMatchedAsync();
+        Require(setup.Outcome == "Failed" && workspace.SelectedDetail.Contains("Fixture setup failed.", StringComparison.Ordinal)
+            && workspace.Source.Lines.Any(line => line.IsTarget && line.Text.Contains("Fixture setup failed.", StringComparison.Ordinal)),
+            "The failed fixture's cause or source line was lost.");
+
+        if (!expectCode)
+        {
+            workspace.Search = "ExitsBeforeReportingResult";
+            var interrupted = FindCases(workspace.TestTree).Single();
+            await workspace.RunMatchedAsync();
+            Require(interrupted.Outcome == "Interrupted" &&
+                workspace.Status == "Runner exited before returning the result report (exit code 0).",
+                $"An early exit was not reported as an interruption. {workspace.Status}");
+        }
+
+        workspace.Search = expectCode ? "WritesTraceBeforeWaiting" : "WaitsAfterWritingTrace";
+        var waiting = FindCases(workspace.TestTree).Single();
+        var pending = workspace.RunMatchedAsync();
+        var marker = expectCode ? "legacy cancellation marker" : "sample running";
+        while (workspace.IsBusy && !workspace.ConsoleText.Contains(marker, StringComparison.Ordinal))
+            await Task.Delay(30, timeout.Token);
+        Require(workspace.IsBusy, $"The long-running test finished before its Trace appeared. {workspace.Status}");
+        workspace.Stop();
+        await pending;
+        Require(waiting.Outcome == "Stopped" && workspace.CanRun && workspace.ConsoleText.Contains(marker, StringComparison.Ordinal),
+            $"The tool did not recover cleanly from cancellation. {workspace.Status}");
+
+        workspace.Search = $"{passing}(1)";
+        await workspace.RunMatchedAsync();
+        Require(workspace.Status == "1 completed · 0 failed",
+            $"The next run after cancellation did not pass. {workspace.Status}");
     }
 }, timeout.Token).WaitAsync(timeout.Token);
 

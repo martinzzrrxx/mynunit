@@ -100,8 +100,12 @@ internal sealed class Workspace : Bindable
                 text.Append(" · ").Append(elapsed.Value).Append(" s");
             if ((string?)result.Attribute("id") is { } resultId && failureCodes.TryGetValue(resultId, out var error))
                 Append($"{error.ExceptionType}{Environment.NewLine}Error code: {error.Code} · HRESULT 0x{error.HResult:X8}");
-            Append(result.Element("failure")?.Element("message")?.Value ?? result.Element("reason")?.Element("message")?.Value);
-            Append(result.Element("failure")?.Element("stack-trace")?.Value);
+            var message = result.Element("failure")?.Element("message")?.Value ?? result.Element("reason")?.Element("message")?.Value;
+            Append(message);
+            var fixtureMessage = FixtureFailure(result)?.Element("message")?.Value;
+            if (!string.IsNullOrWhiteSpace(fixtureMessage) && !(message?.Contains(fixtureMessage, StringComparison.Ordinal) ?? false))
+                Append(fixtureMessage);
+            Append(FailureStack(result));
             Append(result.Element("output")?.Value);
             if ((string?)result.Attribute("id") is { } id && testOutput.TryGetValue(id, out var output))
                 Append(output.ToString());
@@ -131,17 +135,13 @@ internal sealed class Workspace : Bindable
             return;
         }
 
-        var newCatalog = Array.Empty<TestCase>();
-        var found = false;
-        await ExecuteAsync(path, null, entry =>
+        TestCase[]? newCatalog = null;
+        var completed = await ExecuteAsync(path, null, entry =>
         {
             if (entry is { Kind: "discovery", Xml: { } xml })
-            {
                 newCatalog = TestCatalog.Read(xml);
-                found = true;
-            }
         });
-        if (!found)
+        if (!completed || newCatalog is null)
             return;
 
         if (loadedAssembly != path)
@@ -221,7 +221,8 @@ internal sealed class Workspace : Bindable
         foreach (var node in visibleTests.Values)
             node.Outcome = "";
         Notify(nameof(SelectedDetail));
-        await ExecuteAsync(loadedAssembly, names, entry =>
+        var suiteFailed = false;
+        var completed = await ExecuteAsync(loadedAssembly, names, entry =>
         {
             if (entry is { Kind: "nunit-event", Xml: { } eventXml })
             {
@@ -235,12 +236,7 @@ internal sealed class Workspace : Bindable
                 }
                 else if (node.Name == "test-case" && (string?)node.Attribute("fullname") is { } name)
                 {
-                    results[name] = node;
-                    if (visibleTests.TryGetValue(name, out var row))
-                        row.Outcome = (string?)node.Attribute("result") ?? "";
-                    AppendLog($"{node.Attribute("result")?.Value}  {name}{Environment.NewLine}");
-                    if (node.Element("output") is { } output)
-                        AppendLog(output.Value);
+                    RecordResult(name, node);
                     Notify(nameof(SelectedDetail));
                     if (SelectedNode?.Case?.FullName == name)
                         UpdateSource();
@@ -265,19 +261,56 @@ internal sealed class Workspace : Bindable
             {
                 failureCodes[testId] = error;
             }
+            else if (entry is { Kind: "result", Xml: { } resultXml })
+            {
+                var report = XElement.Parse(resultXml);
+                suiteFailed = IsFailed(report);
+                foreach (var test in report.Descendants("test-case"))
+                {
+                    if ((string?)test.Attribute("fullname") is { } name)
+                        RecordResult(name, test);
+                }
+                foreach (var suite in report.DescendantsAndSelf("test-suite").Where(suite =>
+                    (string?)suite.Attribute("site") != "Child" && suite.Element("failure")?.Element("message") is not null))
+                {
+                    AppendLog($"{suite.Attribute("fullname")?.Value}: {suite.Element("failure")?.Element("message")?.Value}{Environment.NewLine}");
+                }
+                Notify(nameof(SelectedDetail));
+                UpdateSource();
+            }
         });
         foreach (var node in visibleTests.Values.Where(node => node.Outcome == "Running"))
-            node.Outcome = Status.StartsWith("Stopped", StringComparison.Ordinal) ? "Stopped" : "";
-        if (results.Count > 0 && Status == "Run complete")
-            Status = $"{results.Count:N0} completed · {results.Values.Count(IsFailed):N0} failed";
+            node.Outcome = Status.StartsWith("Stopped", StringComparison.Ordinal) ? "Stopped" : "Interrupted";
+        if (completed)
+        {
+            var failed = results.Values.Count(IsFailed);
+            Status = suiteFailed && failed == 0 ? $"Suite failed · {results.Count:N0} cases reported" :
+                $"{results.Count:N0} completed · {failed:N0} failed";
+        }
         RefreshControls();
     }
 
-    private async Task ExecuteAsync(string assembly, string[]? names, Action<RunnerEvent> onEvent)
+    private void RecordResult(string name, XElement node)
+    {
+        if (!results.ContainsKey(name))
+        {
+            AppendLog($"{node.Attribute("result")?.Value}  {name}{Environment.NewLine}");
+            if (node.Element("output") is { } output)
+                AppendLog(output.Value);
+        }
+        results[name] = node;
+        if (visibleTests.TryGetValue(name, out var row))
+            row.Outcome = (string?)node.Attribute("result") ?? "";
+    }
+
+    private async Task<bool> ExecuteAsync(string assembly, string[]? names, Action<RunnerEvent> onEvent)
     {
         using var stop = new CancellationTokenSource();
         operation = stop;
         var runnerError = "";
+        var stderr = "";
+        var receivedReport = false;
+        var expectedReport = names is null ? "discovery" : "result";
         runLog.Clear();
         RefreshLog();
         Status = names is null ? "Discovering tests…" : $"Running {names.Length:N0} cases…";
@@ -291,13 +324,24 @@ internal sealed class Workspace : Bindable
                 {
                     if (entry.Kind is "runner-error" or "stdout" or "stderr" or "no-tests")
                         AppendLog(entry.Text ?? "");
-                    if (entry.Kind is "runner-error" or "stderr" or "no-tests")
+                    if (entry.Kind is "runner-error" or "no-tests")
                         runnerError = entry.Text?.Split('\n', 2)[0].Trim() ?? "";
+                    if (entry.Kind == "stderr" && stderr.Length == 0 && !string.IsNullOrWhiteSpace(entry.Text))
+                        stderr = entry.Text.Trim();
                     onEvent(entry);
+                    if (entry.Kind == expectedReport && entry.Xml is not null)
+                        receivedReport = true;
                 });
             }, stop.Token);
-            Status = code is 0 or 1 ? "Run complete" :
-                runnerError.Length > 0 ? runnerError : $"Runner exited with code {code}.";
+            if (code == 0 || (names is not null && code == 1))
+            {
+                if (receivedReport)
+                    return true;
+
+                Status = $"Runner exited before returning the {expectedReport} report (exit code {code}).";
+                return false;
+            }
+            Status = runnerError.Length > 0 ? runnerError : stderr.Length > 0 ? stderr : $"Runner exited with code {code}.";
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
@@ -314,6 +358,7 @@ internal sealed class Workspace : Bindable
             RefreshLog();
             RefreshControls();
         }
+        return false;
     }
 
     private void ApplyFilter()
@@ -384,8 +429,19 @@ internal sealed class Workspace : Bindable
     private void UpdateSource()
     {
         var stack = SelectedNode?.Case is { } test && results.TryGetValue(test.FullName, out var result)
-            ? result.Element("failure")?.Element("stack-trace")?.Value : null;
+            ? FailureStack(result) : null;
         Source.SetStack(stack);
+    }
+
+    private static XElement? FixtureFailure(XElement test) => IsFailed(test)
+        ? test.Ancestors("test-suite").Where(suite => (string?)suite.Attribute("site") is "SetUp" or "TearDown" or "Parent")
+            .Select(suite => suite.Element("failure")).FirstOrDefault(failure => failure is not null)
+        : null;
+
+    private static string? FailureStack(XElement test)
+    {
+        var stack = test.Element("failure")?.Element("stack-trace")?.Value;
+        return string.IsNullOrWhiteSpace(stack) ? FixtureFailure(test)?.Element("stack-trace")?.Value : stack;
     }
 
     private void AppendLog(string text)

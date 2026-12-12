@@ -64,3 +64,26 @@ public sealed class FailureCodeSamples
         Assert.Fail("assertion after a handled native exception");
     }
 }
+
+[TestFixture]
+[Category("SetupFailure")]
+public sealed class BrokenFixture
+{
+    [OneTimeSetUp]
+    public void Setup() => throw new InvalidOperationException("Fixture setup failed.");
+
+    [Test]
+    public void RequiresSetup() => Assert.Fail("The test body should not run.");
+}
+
+[TestFixture]
+[Category("ProcessExit")]
+public sealed class ExitingFixture
+{
+    [Test]
+    public void ExitsBeforeReportingResult()
+    {
+        TestContext.Progress.WriteLine("Exiting before the final report.");
+        Environment.Exit(0);
+    }
+}

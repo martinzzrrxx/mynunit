@@ -44,3 +44,14 @@ public sealed class RunnerSamples
         System.Threading.Thread.Sleep(TimeSpan.FromSeconds(30));
     }
 }
+
+[TestFixture]
+[Category("SetupFailure")]
+public sealed class BrokenFixture
+{
+    [TestFixtureSetUp]
+    public void Setup() => throw new InvalidOperationException("Fixture setup failed.");
+
+    [Test]
+    public void RequiresSetup() => Assert.Fail("The test body should not run.");
+}

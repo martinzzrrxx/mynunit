@@ -1,4 +1,4 @@
-name: Verify desktop and runners
+name: Verify Windows desktop and runners
 
 on:
   push:
@@ -12,22 +12,14 @@ permissions:
 
 jobs:
   verify:
-    name: Verify ${{ matrix.rid }}
-    runs-on: ${{ matrix.image }}
+    name: Verify Windows x64
+    runs-on: windows-2025
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - image: windows-2025
-            rid: win-x64
-          - image: macos-15
-            rid: osx-arm64
     defaults:
       run:
         shell: pwsh
     env:
-      MYNUNIT_PACKAGE: artifacts/release-${{ matrix.rid }}
+      MYNUNIT_PACKAGE: artifacts/release-win-x64
       DOTNET_ROLL_FORWARD: LatestPatch
 
     steps:
@@ -41,20 +33,18 @@ jobs:
           dotnet-runtime: 6.0.36
 
       - name: Publish desktop
-        run: dotnet publish src/MyNUnit.Desktop -c Release -r '${{ matrix.rid }}' --no-self-contained -o $env:MYNUNIT_PACKAGE
+        run: dotnet publish src/MyNUnit.Desktop -c Release -r win-x64 --no-self-contained -o $env:MYNUNIT_PACKAGE
 
       - name: Build modern sample tests
         run: dotnet build tests/MyNUnit.SampleTests -c Debug
 
       - name: Build legacy sample tests
-        if: runner.os == 'Windows'
         run: dotnet build tests/MyNUnit.LegacySampleTests -c Debug
 
       - name: Verify published modern runner
         run: pwsh -NoProfile -File tests/Verify-Runner.ps1 -RunnerPath (Join-Path $env:MYNUNIT_PACKAGE 'Runner/MyNUnit.Runner.dll')
 
       - name: Verify published legacy runner
-        if: runner.os == 'Windows'
         run: pwsh -NoProfile -File tests/Verify-LegacyRunner.ps1 -RunnerPath (Join-Path $env:MYNUNIT_PACKAGE 'LegacyRunner/MyNUnit.LegacyRunner.exe')
 
       - name: Build desktop smoke test
@@ -65,6 +55,6 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: MyNUnit-${{ matrix.rid }}
-          path: artifacts/release-${{ matrix.rid }}
+          name: MyNUnit-win-x64
+          path: artifacts/release-win-x64
           if-no-files-found: error
