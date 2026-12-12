@@ -14,8 +14,9 @@ internal sealed partial class MainWindow : Window
         this.workspace = workspace;
         InitializeComponent();
         DataContext = workspace;
-        if (!string.IsNullOrWhiteSpace(assembly))
-            Opened += async (_, _) => await OpenAssemblyAsync(assembly);
+        var startupAssembly = string.IsNullOrWhiteSpace(assembly) ? workspace.AssemblyPath : assembly;
+        if (!string.IsNullOrWhiteSpace(startupAssembly))
+            Opened += async (_, _) => await OpenAssemblyAsync(startupAssembly);
         Closed += (_, _) => workspace.Close();
     }
 

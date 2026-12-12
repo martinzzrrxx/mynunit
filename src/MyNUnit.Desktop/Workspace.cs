@@ -10,6 +10,8 @@ namespace MyNUnit.Desktop;
 
 internal sealed class Workspace : Bindable
 {
+    private static readonly StringComparer AssemblyPaths = OperatingSystem.IsWindows()
+        ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly HashSet<string> checkedTests = new(StringComparer.Ordinal);
     private readonly Dictionary<string, XElement> results = new(StringComparer.Ordinal);
     private readonly Dictionary<string, StringBuilder> testOutput = new(StringComparer.Ordinal);
@@ -21,6 +23,8 @@ internal sealed class Workspace : Bindable
     private readonly SettingsStore settingsStore;
     private readonly Dictionary<string, int> categoryModes = new(StringComparer.Ordinal);
     private RunArtifacts? lastRun;
+    private Dictionary<string, AssemblySelection> savedSelections = new(AssemblyPaths);
+    private DateTime? selectionSaveDue;
     private string[] recentAssemblies = [];
     private CategoryPreset[] presets = [];
     private CategoryPreset? selectedPreset;
@@ -46,6 +50,7 @@ internal sealed class Workspace : Bindable
         {
             var settings = this.settingsStore.Load();
             recentAssemblies = settings.RecentAssemblies;
+            savedSelections = new(settings.AssemblySelections, AssemblyPaths);
             presets = settings.Presets;
             assemblyPath = recentAssemblies.FirstOrDefault() ?? "";
             Source.BuildRoot = settings.BuildRoot;
@@ -60,6 +65,8 @@ internal sealed class Workspace : Bindable
         {
             RefreshLog();
             Progress.Tick();
+            if (loadedAssembly is not null && selectionSaveDue <= DateTime.UtcNow)
+                SaveSelection();
         };
         refreshTimer.Start();
     }
@@ -75,9 +82,9 @@ internal sealed class Workspace : Bindable
     }
     public string LoadedAssemblyName => Path.GetFileName(loadedAssembly) ?? "";
     public string? LoadedAssemblyPath => loadedAssembly;
-    public string Search { get => search; set { if (Set(ref search, value)) ApplyFilter(); } }
-    public bool MatchAll { get => matchAll; set { if (Set(ref matchAll, value)) ApplyFilter(); } }
-    public string AdvancedRule { get => advancedRule; set { if (Set(ref advancedRule, value)) ApplyFilter(); } }
+    public string Search { get => search; set { if (Set(ref search, value)) UpdateFilterSelection(); } }
+    public bool MatchAll { get => matchAll; set { if (Set(ref matchAll, value)) UpdateFilterSelection(); } }
+    public string AdvancedRule { get => advancedRule; set { if (Set(ref advancedRule, value)) UpdateFilterSelection(); } }
     public bool HasAdvancedRule => !string.IsNullOrWhiteSpace(AdvancedRule);
     public IReadOnlyList<string> RecentAssemblies => recentAssemblies;
     public IReadOnlyList<CategoryPreset> Presets => presets;
@@ -219,6 +226,7 @@ internal sealed class Workspace : Bindable
             return;
         }
 
+        SaveSelection();
         TestCase[]? newCatalog = null;
         var completed = await ExecuteAsync(path, null, entry =>
         {
@@ -228,9 +236,18 @@ internal sealed class Workspace : Bindable
         if (!completed || newCatalog is null)
             return;
 
-        if (loadedAssembly != path)
+        if (!AssemblyPaths.Equals(loadedAssembly, path))
         {
             checkedTests.Clear();
+            var selection = savedSelections.GetValueOrDefault(path);
+            if (selection is not null || loadedAssembly is not null)
+            {
+                selectionSaveDue = null;
+                selection ??= AssemblySelection.Empty;
+                Set(ref search, selection.Search, nameof(Search));
+                SetCategoryFilters(selection.MatchAll, selection.AdvancedRule, selection.Include, selection.Exclude);
+                checkedTests.UnionWith(selection.CheckedTests);
+            }
             results.Clear();
             testOutput.Clear();
             startedTests.Clear();
@@ -248,10 +265,9 @@ internal sealed class Workspace : Bindable
         RefreshCategories();
         ApplyFilter();
         Status = $"Discovered {catalog.Length:N0} test cases.";
-        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         SaveSettings(settings => settings with
         {
-            RecentAssemblies = settings.RecentAssemblies.Prepend(path).Distinct(comparer).Take(10).ToArray()
+            RecentAssemblies = settings.RecentAssemblies.Prepend(path).Distinct(AssemblyPaths).Take(10).ToArray()
         });
     }
 
@@ -286,25 +302,52 @@ internal sealed class Workspace : Bindable
         if (SelectedPreset is not { } preset)
             return;
 
-        categoryModes.Clear();
-        foreach (var name in preset.Include)
-            categoryModes[name] = 1;
-        foreach (var name in preset.Exclude)
-            categoryModes[name] = 2;
-        Set(ref matchAll, preset.MatchAll, nameof(MatchAll));
-        Set(ref advancedRule, preset.AdvancedRule, nameof(AdvancedRule));
+        SetCategoryFilters(preset.MatchAll, preset.AdvancedRule, preset.Include, preset.Exclude);
         RefreshCategories();
-        ApplyFilter();
+        UpdateFilterSelection();
         Status = $"Applied category preset \"{preset.Name}\".";
     }
 
     public void ClearCategoryFilters()
     {
-        categoryModes.Clear();
-        Set(ref matchAll, false, nameof(MatchAll));
-        Set(ref advancedRule, "", nameof(AdvancedRule));
+        SetCategoryFilters(false, "", [], []);
         RefreshCategories();
+        UpdateFilterSelection();
+    }
+
+    private void SetCategoryFilters(bool requireAll, string rule, string[] include, string[] exclude)
+    {
+        categoryModes.Clear();
+        foreach (var name in include)
+            categoryModes[name] = 1;
+        foreach (var name in exclude)
+            categoryModes[name] = 2;
+        Set(ref matchAll, requireAll, nameof(MatchAll));
+        Set(ref advancedRule, rule, nameof(AdvancedRule));
+    }
+
+    private void UpdateFilterSelection()
+    {
         ApplyFilter();
+        ScheduleSelectionSave();
+    }
+
+    private void ScheduleSelectionSave() => selectionSaveDue = DateTime.UtcNow.AddMilliseconds(350);
+
+    private void SaveSelection()
+    {
+        if (selectionSaveDue is null || loadedAssembly is not { } path)
+            return;
+        selectionSaveDue = null;
+
+        var selection = new AssemblySelection(Search, MatchAll, AdvancedRule, CategoryNames(1), CategoryNames(2),
+            checkedTests.Order(StringComparer.Ordinal).ToArray());
+        SaveSettings(settings =>
+        {
+            var selections = new Dictionary<string, AssemblySelection>(settings.AssemblySelections, AssemblyPaths);
+            selections[path] = selection;
+            return settings with { AssemblySelections = selections };
+        });
     }
 
     public void ApplySourceMapping()
@@ -319,6 +362,7 @@ internal sealed class Workspace : Bindable
         try
         {
             var settings = settingsStore.Update(update);
+            savedSelections = new(settings.AssemblySelections, AssemblyPaths);
             if (!recentAssemblies.SequenceEqual(settings.RecentAssemblies, StringComparer.Ordinal))
             {
                 recentAssemblies = settings.RecentAssemblies;
@@ -350,7 +394,7 @@ internal sealed class Workspace : Bindable
                     categoryModes.Remove(name);
                 else
                     categoryModes[name] = mode;
-                ApplyFilter();
+                UpdateFilterSelection();
             })).ToArray();
         Notify(nameof(Categories));
     }
@@ -392,6 +436,7 @@ internal sealed class Workspace : Bindable
     public void Close()
     {
         refreshTimer.Stop();
+        SaveSelection();
         Stop();
         lastRun?.Dispose();
         lastRun = null;
@@ -660,6 +705,7 @@ internal sealed class Workspace : Bindable
                     checkedTests.Add(test.FullName);
                 else
                     checkedTests.Remove(test.FullName);
+                ScheduleSelectionSave();
                 RefreshControls();
             });
             if (results.TryGetValue(test.FullName, out var result))

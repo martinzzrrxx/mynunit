@@ -16,7 +16,9 @@ await using var session = HeadlessUnitTestSession.StartNew(typeof(SmokeAppBuilde
 await session.Dispatch<int>(async () =>
 {
     var settingsDirectory = Directory.CreateTempSubdirectory("mynunit-smoke-settings-");
-    var settingsStore = new SettingsStore(Path.Combine(settingsDirectory.FullName, "settings.json"));
+    var settingsPath = Path.Combine(settingsDirectory.FullName, "settings.json");
+    File.WriteAllText(settingsPath, """{"RecentAssemblies":[],"Presets":[],"BuildRoot":"","LocalRoot":""}""");
+    var settingsStore = new SettingsStore(settingsPath);
     var workspace = new Workspace(settingsStore);
     var window = new MainWindow(workspace, null);
     window.Show();
@@ -32,9 +34,10 @@ await session.Dispatch<int>(async () =>
     }
     finally
     {
-        window.Close();
-        File.Delete(Path.Combine(settingsDirectory.FullName, "settings.json"));
-        File.Delete(Path.Combine(settingsDirectory.FullName, "settings.json.lock"));
+        if (window.IsVisible)
+            window.Close();
+        File.Delete(settingsPath);
+        File.Delete(settingsPath + ".lock");
         settingsDirectory.Delete();
     }
     return 0;
@@ -230,28 +233,57 @@ await session.Dispatch<int>(async () =>
 
         await workspace.DiscoverAsync();
         Require(lastLog == await Export(xml: false), "Discovering tests replaced the last run export.");
+        workspace.Search = "Writes";
+        while (settingsStore.Load().AssemblySelections.GetValueOrDefault(lastPath)?.Search != "Writes")
+            await Task.Delay(25, timeout.Token);
+
+        workspace.AdvancedRule = "cat == Network && cat != Quarantined";
+        var visibleCases = FindCases(workspace.TestTree).ToArray();
+        foreach (var test in visibleCases)
+            test.IsChecked = false;
+        visibleCases[^1].IsChecked = true;
+        var checkedName = visibleCases[^1].Name;
+        window.Close();
+
         var restored = new Workspace(settingsStore);
         var restoredWindow = new MainWindow(restored, null);
         restoredWindow.Show();
         try
         {
+            while (restored.IsBusy)
+                await Task.Delay(25, timeout.Token);
+            Require(restored.LoadedAssemblyPath == lastPath && restored.CanRun && restored.CanRunSelected,
+                $"Startup did not restore the last assembly and selected tests. {restored.Status}");
             Require(restored.AssemblyPath == lastPath && restored.RecentAssemblies.Count == args.Length,
                 "Recent assemblies were not restored.");
             Require(restored.Source.BuildRoot == "build-root" && restored.Source.LocalRoot == workspace.Source.LocalRoot,
                 "Source path mapping was not restored.");
-            restored.SelectedPreset = restored.Presets.Single(preset => preset.Name == "Workday");
-            restored.ApplyPreset();
+            RequireSelection();
+
             var recentPicker = restoredWindow.FindControl<ComboBox>("RecentAssemblyPicker") ??
                 throw new InvalidOperationException("Could not find the recent assembly picker.");
-            recentPicker.SelectedItem = lastPath;
-            while (restored.IsBusy)
-                await Task.Delay(25, timeout.Token);
-            Require(restored.LoadedAssemblyPath == lastPath && restored.CanRun,
-                $"Selecting a recent assembly did not load it automatically. {restored.Status}");
+            if (args.Length == 2)
+            {
+                var otherPath = restored.RecentAssemblies.Single(path => path != lastPath);
+                recentPicker.SelectedItem = otherPath;
+                while (restored.IsBusy)
+                    await Task.Delay(25, timeout.Token);
+                Require(restored.LoadedAssemblyPath == otherPath && restored.Search != "Writes",
+                    $"Changing assemblies did not restore independent selections. {restored.Status}");
+                recentPicker.SelectedItem = lastPath;
+                while (restored.IsBusy)
+                    await Task.Delay(25, timeout.Token);
+                Require(restored.LoadedAssemblyPath == lastPath, restored.Status);
+                RequireSelection();
+            }
+
+            restored.Search = "";
+            restored.SelectedPreset = restored.Presets.Single(preset => preset.Name == "Workday");
+            restored.ApplyPreset();
             Require(restored.MatchAll && restored.AdvancedRule.Length == 0 && FindCases(restored.TestTree).Count() == 2 &&
                 restored.Categories.Single(category => category.Name == "Network").Mode == 1 &&
                 restored.Categories.Single(category => category.Name == "Quarantined").Mode == 2,
-                "The preset was not restored and applied before discovery.");
+                "The saved category preset was not applied.");
             restored.SelectedPreset = restored.Presets.Single(preset => preset.Name == "With exceptions");
             restored.ApplyPreset();
             Require(FindCases(restored.TestTree).Count() == 3, "The advanced preset did not preserve its rule.");
@@ -263,6 +295,17 @@ await session.Dispatch<int>(async () =>
         finally
         {
             restoredWindow.Close();
+        }
+
+        void RequireSelection()
+        {
+            Require(restored.Search == "Writes" && restored.MatchAll &&
+                restored.AdvancedRule == "cat == Network && cat != Quarantined" &&
+                restored.Categories.Single(category => category.Name == "Network").Mode == 1 &&
+                restored.Categories.Single(category => category.Name == "Quarantined").Mode == 2,
+                "The assembly's last search and category filters were not restored.");
+            Require(FindCases(restored.TestTree).Where(test => test.IsChecked).Select(test => test.Name)
+                .SequenceEqual([checkedName]), "The assembly's checked tests were not restored.");
         }
     }
 }, timeout.Token).WaitAsync(timeout.Token);

@@ -22,7 +22,9 @@ dotnet run --project src/MyNUnit.Desktop
 
 对于能够匹配到最终失败的 IPWorks 或原生错误，详情也会显示错误码和 HRESULT。
 
-**Recent files** 列出最近成功打开的程序集。Category filters 中的 **Presets…** 可以按名称保存和加载包含、排除、匹配方式和高级规则。源码路径映射在点击 **Apply mapping** 后保存。在 Windows 上，这些设置放在 `%LOCALAPPDATA%\MyNUnit\settings.json`。
+应用按程序集自动保存搜索词、Category 的包含与排除、匹配方式、高级规则和勾选的测试。启动时会重新打开最近成功加载的程序集，发现用例后恢复上次的选择。点击运行按钮才会执行测试。**Recent files** 可切换到其他最近打开的程序集并恢复相应的选择。
+
+Category filters 中的 **Presets…** 可以按名称保存和加载包含、排除、匹配方式和高级规则。源码路径映射在点击 **Apply mapping** 后保存。在 Windows 上，这些设置放在 `%LOCALAPPDATA%\MyNUnit\settings.json`。
 
 在 **Run output** 页签可导出最近一次运行的 NUnit 结果 XML 或完整的 Console / Trace 日志。停止运行后，已收到的日志仍可导出。有最终报告时才会启用 XML 导出。
 

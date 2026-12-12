@@ -4,9 +4,16 @@ namespace MyNUnit.Desktop;
 
 internal sealed record CategoryPreset(string Name, bool MatchAll, string AdvancedRule, string[] Include, string[] Exclude);
 
+internal sealed record AssemblySelection(string Search, bool MatchAll, string AdvancedRule,
+    string[] Include, string[] Exclude, string[] CheckedTests)
+{
+    public static AssemblySelection Empty { get; } = new("", false, "", [], [], []);
+}
+
 internal sealed record DesktopSettings(string[] RecentAssemblies, CategoryPreset[] Presets, string BuildRoot, string LocalRoot)
 {
     public static DesktopSettings Empty { get; } = new([], [], "", "");
+    public Dictionary<string, AssemblySelection> AssemblySelections { get; init; } = new();
 }
 
 internal sealed class SettingsStore(string path)
