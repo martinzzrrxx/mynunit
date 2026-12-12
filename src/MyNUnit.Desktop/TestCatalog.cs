@@ -14,7 +14,7 @@ internal static class TestCatalog
     {
         var categories = test.AncestorsAndSelf()
             .SelectMany(node => node.Element("properties")?.Elements("property") ?? [])
-            .Where(property => (string?)property.Attribute("name") == "Category")
+            .Where(property => (string?)property.Attribute("name") is "Category" or "_CATEGORIES")
             .Select(property => (string?)property.Attribute("value"))
             .OfType<string>()
             .ToHashSet(StringComparer.Ordinal);

@@ -5,11 +5,17 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <IncludeLegacyRunner Condition="($([MSBuild]::IsOSPlatform('Windows')) And '$(RuntimeIdentifier)' == '') Or $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win-'))">true</IncludeLegacyRunner>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
-    <ProjectReference Include="../MyNUnit.Runner/MyNUnit.Runner.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../MyNUnit.Runner/MyNUnit.Runner.csproj" ReferenceOutputAssembly="false"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
+    <ProjectReference Include="../MyNUnit.LegacyRunner/MyNUnit.LegacyRunner.csproj"
+                      Condition="'$(IncludeLegacyRunner)' == 'true'"
+                      ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
   </ItemGroup>
   <Target Name="GetRunnerFiles">
     <MSBuild Projects="../MyNUnit.Runner/MyNUnit.Runner.csproj" Targets="GetTargetPath"
@@ -27,5 +33,26 @@
   </Target>
   <Target Name="CopyRunnerToPublish" AfterTargets="Publish" DependsOnTargets="GetRunnerFiles">
     <Copy SourceFiles="@(RunnerFile)" DestinationFolder="$(PublishDir)Runner" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="GetLegacyRunnerFiles" Condition="'$(IncludeLegacyRunner)' == 'true'">
+    <MSBuild Projects="../MyNUnit.LegacyRunner/MyNUnit.LegacyRunner.csproj" Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration)" RemoveProperties="RuntimeIdentifier;SelfContained">
+      <Output TaskParameter="TargetOutputs" ItemName="LegacyRunnerAssembly" />
+    </MSBuild>
+    <PropertyGroup>
+      <LegacyRunnerDirectory>@(LegacyRunnerAssembly->'%(RootDir)%(Directory)')</LegacyRunnerDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <LegacyRunnerFile Include="@(LegacyRunnerAssembly)" />
+      <LegacyRunnerFile Include="$(LegacyRunnerDirectory)*.exe.config;$(LegacyRunnerDirectory)*.dll" />
+    </ItemGroup>
+  </Target>
+  <Target Name="CopyLegacyRunnerToBuild" AfterTargets="Build" DependsOnTargets="GetLegacyRunnerFiles"
+          Condition="'$(IncludeLegacyRunner)' == 'true'">
+    <Copy SourceFiles="@(LegacyRunnerFile)" DestinationFolder="$(TargetDir)LegacyRunner" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopyLegacyRunnerToPublish" AfterTargets="Publish" DependsOnTargets="GetLegacyRunnerFiles"
+          Condition="'$(IncludeLegacyRunner)' == 'true'">
+    <Copy SourceFiles="@(LegacyRunnerFile)" DestinationFolder="$(PublishDir)LegacyRunner" SkipUnchangedFiles="true" />
   </Target>
 </Project>

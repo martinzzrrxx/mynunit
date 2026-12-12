@@ -34,7 +34,7 @@ internal sealed class FailureCodeCapture : IDisposable
 
         var message = result.Element("failure")?.Element("message")?.Value;
         var stack = result.Element("failure")?.Element("stack-trace")?.Value;
-        if ((string?)result.Attribute("label") != "Error" || string.IsNullOrWhiteSpace(stack) || message is null)
+        if ((string?)result.Attribute("label") != "Error" || stack is null || string.IsNullOrWhiteSpace(stack) || message is null)
             return null;
 
         lock (exceptions)
@@ -103,7 +103,7 @@ internal sealed class FailureCodeCapture : IDisposable
         }
     }
 
-    private static string Normalize(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd();
+    private static string Normalize(string text) => text.Replace("\r\n", "\n").TrimEnd();
 
     public void Dispose() => AppDomain.CurrentDomain.FirstChanceException -= OnFirstChance;
 }

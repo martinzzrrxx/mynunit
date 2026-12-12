@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NUnit.Engine.Api" Version="3.22.0" />
+    <PackageReference Include="NUnit.Extension.NUnitV2Driver" Version="3.9.0"
+                      GeneratePathProperty="true" ExcludeAssets="all" />
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
+    <Reference Include="nunit.core" HintPath="$(PkgNUnit_Extension_NUnitV2Driver)/tools/nunit.core.dll" />
+    <Reference Include="nunit.core.interfaces" HintPath="$(PkgNUnit_Extension_NUnitV2Driver)/tools/nunit.core.interfaces.dll" />
+    <Reference Include="nunit.v2.driver" HintPath="$(PkgNUnit_Extension_NUnitV2Driver)/tools/nunit.v2.driver.dll" />
+    <Compile Include="../MyNUnit.Runner/RunnerOptions.cs" Link="RunnerOptions.cs" />
+    <Compile Include="../MyNUnit.Runner/FailureCodeCapture.cs" Link="FailureCodeCapture.cs" />
+  </ItemGroup>
+</Project>

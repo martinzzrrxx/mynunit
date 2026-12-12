@@ -1,6 +1,6 @@
 # MyNUnit
 
-MyNUnit 是一个正在开发的跨平台 NUnit 测试工具。桌面应用可以打开 NUnit 3 程序集、筛选并运行用例，以及查看失败详情和运行输出。[开发计划](DEVELOPMENT_PLAN.md)记录了 Windows NUnit 2 后端和跨平台发布工作。
+MyNUnit 是一个正在开发的跨平台 NUnit 测试工具。桌面应用支持现代 .NET 的 NUnit 3 程序集。Windows 上还支持 .NET Framework 4.8 的 NUnit 2.6.4 程序集。[开发计划](DEVELOPMENT_PLAN.md)记录了功能和发布验收项。
 
 ## 桌面应用
 
@@ -8,7 +8,7 @@ MyNUnit 是一个正在开发的跨平台 NUnit 测试工具。桌面应用可�
 dotnet run --project src/MyNUnit.Desktop
 ```
 
-用 **Browse…** 打开测试 DLL，或者输入路径并点 **Discover**。配置 Category 后，**Run matches** 运行全部命中用例，**Run selected** 运行当前命中且勾选的用例。
+用 **Browse…** 打开测试 DLL，或者输入构建目录并点 **Discover**。也可以直接选择 IPWorks 的 `nsoftware.IPWorks.TestHarness.exe`，应用会打开同目录下的 `nsoftware.IPWorks.Test.dll`。配置 Category 后，**Run matches** 运行全部命中用例，**Run selected** 运行当前命中且勾选的用例。
 
 高级规则支持 `cat`、`test`、`==`、`!=`、`&&`、`||`、`!` 和括号。下面的规则在排除 `Exclude` 的同时，显式保留 `Config`。
 
@@ -41,3 +41,14 @@ dotnet $runner run $assembly --include Network --exclude Quarantined --events ru
 - 退出码 `0` 表示发现成功或执行没有失败，`1` 表示测试失败，`2` 表示 Runner 出错，`3` 表示没有匹配的用例。
 
 构建后可以用 PowerShell 7 执行 `pwsh -File tests/Verify-Runner.ps1`，验证筛选、参数化用例、Console、Trace 和带源码行号的失败详情。
+
+Windows 上的 NUnit 2 命令行 Runner 位于 `src/MyNUnit.LegacyRunner/bin/Debug/net48/MyNUnit.LegacyRunner.exe`，可以直接执行，参数与现代 Runner 相同。运行 `pwsh -File tests/Verify-LegacyRunner.ps1` 可验证 NUnit 2 的分类、Console、Trace 和结构化错误码。
+
+## 发布构建
+
+```powershell
+dotnet publish src/MyNUnit.Desktop -c Release -r win-x64 --no-self-contained -o artifacts/release-win-x64
+dotnet publish src/MyNUnit.Desktop -c Release -r osx-arm64 --no-self-contained -o artifacts/release-osx-arm64
+```
+
+两个发布目录均需要 .NET 10 运行时来启动 GUI，测试进程使用测试产物所需的运行时。在 Windows 发布目录中打开 `MyNUnit.Desktop.exe`。在 macOS 发布目录中，从终端执行 `dotnet MyNUnit.Desktop.dll`。

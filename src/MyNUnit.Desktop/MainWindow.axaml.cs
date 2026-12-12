@@ -27,7 +27,7 @@ internal sealed partial class MainWindow : Window
         {
             Title = "Open NUnit test assembly",
             AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("Managed assembly") { Patterns = ["*.dll"] }]
+            FileTypeFilter = [new FilePickerFileType("Managed assembly") { Patterns = ["*.dll", "*.exe"] }]
         });
         if (files.FirstOrDefault()?.TryGetLocalPath() is { } path)
         {

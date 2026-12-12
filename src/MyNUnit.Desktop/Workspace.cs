@@ -24,7 +24,7 @@ internal sealed class Workspace : Bindable
     private bool matchAll;
     private string advancedRule = "";
     private TestNode? selectedNode;
-    private string status = "Open an NUnit 3 assembly to discover its tests.";
+    private string status = "Open a test assembly to discover its tests.";
     private string filterError = "";
     private string consoleText = "";
 
@@ -119,9 +119,20 @@ internal sealed class Workspace : Bindable
         if (IsBusy || string.IsNullOrWhiteSpace(AssemblyPath))
             return;
 
+        string path;
+        try
+        {
+            path = ResolveAssembly(AssemblyPath);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Status = exception.Message;
+            return;
+        }
+
         var newCatalog = Array.Empty<TestCase>();
         var found = false;
-        await ExecuteAsync(AssemblyPath, null, entry =>
+        await ExecuteAsync(path, null, entry =>
         {
             if (entry is { Kind: "discovery", Xml: { } xml })
             {
@@ -132,7 +143,6 @@ internal sealed class Workspace : Bindable
         if (!found)
             return;
 
-        var path = Path.GetFullPath(AssemblyPath.Trim());
         if (loadedAssembly != path)
         {
             checkedTests.Clear();
@@ -152,6 +162,32 @@ internal sealed class Workspace : Bindable
         Notify(nameof(Categories));
         ApplyFilter();
         Status = $"Discovered {catalog.Length:N0} test cases.";
+    }
+
+    private static string ResolveAssembly(string input)
+    {
+        var path = Path.GetFullPath(input.Trim().Trim('"'));
+        if (Directory.Exists(path))
+        {
+            var candidates = Directory.EnumerateFiles(path)
+                .Where(file => file.EndsWith(".Test.dll", StringComparison.OrdinalIgnoreCase) ||
+                               file.EndsWith(".Tests.dll", StringComparison.OrdinalIgnoreCase))
+                .Take(2).ToArray();
+            if (candidates.Length == 1)
+                return candidates[0];
+            throw new IOException(candidates.Length == 0 ? "No .Test.dll or .Tests.dll was found in this folder." :
+                "This folder contains several test assemblies. Choose a DLL.");
+        }
+
+        const string harnessSuffix = ".TestHarness";
+        var stem = Path.GetFileNameWithoutExtension(path);
+        if (stem.EndsWith(harnessSuffix, StringComparison.OrdinalIgnoreCase))
+        {
+            var assembly = Path.Combine(Path.GetDirectoryName(path)!, $"{stem[..^harnessSuffix.Length]}.Test.dll");
+            if (File.Exists(assembly))
+                return assembly;
+        }
+        return path;
     }
 
     public Task RunMatchedAsync() => RunAsync(matches.Select(test => test.FullName).ToArray());
@@ -212,6 +248,11 @@ internal sealed class Workspace : Bindable
             {
                 AppendTestOutput(entry.TestId, trace);
                 AppendLog("[Trace] " + trace);
+            }
+            else if (entry is { Kind: "test-stdout" or "test-stderr", Text: { } output })
+            {
+                AppendTestOutput(entry.TestId, output);
+                AppendLog(output);
             }
             else if (entry is { Kind: "failure-code", TestId: { } testId, Error: { } error })
             {

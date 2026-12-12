@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 
@@ -16,7 +17,13 @@ internal static class RunnerProcess
     public static async Task<int> ExecuteAsync(string assembly, string[]? tests,
         Func<RunnerEvent, Task> report, CancellationToken cancellationToken)
     {
-        var worker = Path.Combine(AppContext.BaseDirectory, "Runner", "MyNUnit.Runner.dll");
+        var legacy = UsesNUnit2(assembly);
+        if (legacy && !OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("The NUnit 2 / .NET Framework Runner requires Windows.");
+
+        var worker = legacy
+            ? Path.Combine(AppContext.BaseDirectory, "LegacyRunner", "MyNUnit.LegacyRunner.exe")
+            : Path.Combine(AppContext.BaseDirectory, "Runner", "MyNUnit.Runner.dll");
         if (!File.Exists(worker))
             throw new FileNotFoundException("The NUnit Runner could not be found.", worker);
 
@@ -25,7 +32,7 @@ internal static class RunnerProcess
         var testList = Path.Combine(directory.FullName, "tests.json");
         try
         {
-            var start = CreateStartInfo(assembly, worker, eventPath, tests is not null);
+            var start = CreateStartInfo(assembly, worker, eventPath, tests is not null, legacy);
             if (tests is not null)
             {
                 await File.WriteAllTextAsync(testList, JsonSerializer.Serialize(tests), cancellationToken);
@@ -58,30 +65,40 @@ internal static class RunnerProcess
         }
     }
 
-    private static ProcessStartInfo CreateStartInfo(string assembly, string worker, string eventPath, bool run)
+    private static bool UsesNUnit2(string assembly)
+    {
+        var framework = Path.Combine(Path.GetDirectoryName(assembly)!, "nunit.framework.dll");
+        return File.Exists(framework) && AssemblyName.GetAssemblyName(framework).Version?.Major == 2;
+    }
+
+    private static ProcessStartInfo CreateStartInfo(string assembly, string worker, string eventPath, bool run, bool legacy)
     {
         var start = new ProcessStartInfo
         {
-            FileName = FindDotnet(),
+            FileName = legacy ? worker : FindDotnet(),
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             CreateNoWindow = true
         };
-        var config = Path.ChangeExtension(assembly, ".runtimeconfig.json");
-        if (!File.Exists(config))
+        if (!legacy)
         {
-            var candidates = Directory.GetFiles(Path.GetDirectoryName(assembly)!, "*.TestHarness.runtimeconfig.json");
-            if (candidates.Length == 1)
-                config = candidates[0];
+            var config = Path.ChangeExtension(assembly, ".runtimeconfig.json");
+            if (!File.Exists(config))
+            {
+                var candidates = Directory.GetFiles(Path.GetDirectoryName(assembly)!, "*.TestHarness.runtimeconfig.json");
+                if (candidates.Length == 1)
+                    config = candidates[0];
+            }
+            if (File.Exists(config))
+            {
+                start.ArgumentList.Add("exec");
+                start.ArgumentList.Add("--runtimeconfig");
+                start.ArgumentList.Add(config);
+            }
+            start.ArgumentList.Add(worker);
         }
-        if (File.Exists(config))
-        {
-            start.ArgumentList.Add("exec");
-            start.ArgumentList.Add("--runtimeconfig");
-            start.ArgumentList.Add(config);
-        }
-        foreach (var option in new[] { worker, run ? "run" : "discover", assembly, "--events", eventPath })
+        foreach (var option in new[] { run ? "run" : "discover", assembly, "--events", eventPath })
             start.ArgumentList.Add(option);
         return start;
     }
