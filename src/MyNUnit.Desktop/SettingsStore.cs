@@ -1,0 +1,52 @@
+using System.Text.Json;
+
+namespace MyNUnit.Desktop;
+
+internal sealed record CategoryPreset(string Name, bool MatchAll, string AdvancedRule, string[] Include, string[] Exclude);
+
+internal sealed record DesktopSettings(string[] RecentAssemblies, CategoryPreset[] Presets, string BuildRoot, string LocalRoot)
+{
+    public static DesktopSettings Empty { get; } = new([], [], "", "");
+}
+
+internal sealed class SettingsStore(string path)
+{
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true
+    };
+
+    public static SettingsStore ForCurrentUser() => new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyNUnit", "settings.json"));
+
+    public DesktopSettings Load()
+    {
+        if (!File.Exists(path))
+            return DesktopSettings.Empty;
+
+        using var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        return JsonSerializer.Deserialize<DesktopSettings>(file, Options) ??
+            throw new InvalidDataException("The settings file is empty.");
+    }
+
+    public DesktopSettings Update(Func<DesktopSettings, DesktopSettings> update)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var fileLock = File.Open(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var settings = update(Load());
+        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            using (var file = File.Open(temporary, FileMode.CreateNew))
+                JsonSerializer.Serialize(file, settings, Options);
+            File.Move(temporary, path, overwrite: true);
+            return settings;
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+}

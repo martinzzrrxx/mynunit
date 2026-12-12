@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Json;
 using System.Xml.Linq;
 using Avalonia.Threading;
 
@@ -16,6 +17,13 @@ internal sealed class Workspace : Bindable
     private readonly Dictionary<string, TestNode> visibleTests = new(StringComparer.Ordinal);
     private readonly StringBuilder runLog = new();
     private readonly DispatcherTimer refreshTimer;
+    private readonly SettingsStore settingsStore;
+    private readonly Dictionary<string, int> categoryModes = new(StringComparer.Ordinal);
+    private RunArtifacts? lastRun;
+    private string[] recentAssemblies = [];
+    private CategoryPreset[] presets = [];
+    private CategoryPreset? selectedPreset;
+    private string presetName = "";
     private TestCase[] catalog = [];
     private TestCase[] matches = [];
     private string? loadedAssembly;
@@ -29,8 +37,22 @@ internal sealed class Workspace : Bindable
     private string filterError = "";
     private string consoleText = "";
 
-    public Workspace()
+    public Workspace(SettingsStore? settingsStore = null)
     {
+        this.settingsStore = settingsStore ?? SettingsStore.ForCurrentUser();
+        try
+        {
+            var settings = this.settingsStore.Load();
+            recentAssemblies = settings.RecentAssemblies;
+            presets = settings.Presets;
+            assemblyPath = recentAssemblies.FirstOrDefault() ?? "";
+            Source.BuildRoot = settings.BuildRoot;
+            Source.LocalRoot = settings.LocalRoot;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Status = $"Could not read settings. {exception.Message}";
+        }
         refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
         refreshTimer.Tick += (_, _) => RefreshLog();
         refreshTimer.Start();
@@ -48,6 +70,22 @@ internal sealed class Workspace : Bindable
     public string Search { get => search; set { if (Set(ref search, value)) ApplyFilter(); } }
     public bool MatchAll { get => matchAll; set { if (Set(ref matchAll, value)) ApplyFilter(); } }
     public string AdvancedRule { get => advancedRule; set { if (Set(ref advancedRule, value)) ApplyFilter(); } }
+    public IReadOnlyList<string> RecentAssemblies => recentAssemblies;
+    public IReadOnlyList<CategoryPreset> Presets => presets;
+    public string PresetName { get => presetName; set => Set(ref presetName, value); }
+    public CategoryPreset? SelectedPreset
+    {
+        get => selectedPreset;
+        set
+        {
+            if (!Set(ref selectedPreset, value))
+                return;
+            if (value is not null)
+                PresetName = value.Name;
+            Notify(nameof(CanApplyPreset));
+        }
+    }
+    public bool CanApplyPreset => SelectedPreset is not null && CanEdit;
     public IReadOnlyList<CategoryChoice> Categories { get; private set; } = [];
     public SourcePreview Source { get; } = new();
     public IReadOnlyList<TestNode> TestTree { get; private set; } = [];
@@ -60,6 +98,9 @@ internal sealed class Workspace : Bindable
     public string Status { get => status; private set => Set(ref status, value); }
     public string FilterError { get => filterError; private set => Set(ref filterError, value); }
     public string ConsoleText { get => consoleText; private set => Set(ref consoleText, value); }
+    public bool CanExportResult => !IsBusy && lastRun?.HasResult == true;
+    public bool CanExportLog => !IsBusy && lastRun?.HasLog == true;
+    public string ExportFileStem => lastRun?.FileStem ?? "MyNUnit";
 
     public TestNode? SelectedNode
     {
@@ -157,12 +198,114 @@ internal sealed class Workspace : Bindable
         AssemblyPath = path;
         catalog = newCatalog;
         checkedTests.IntersectWith(catalog.Select(test => test.FullName));
-        var filters = Categories.ToDictionary(category => category.Name, category => category.Mode);
-        Categories = catalog.SelectMany(test => test.Categories).Distinct(StringComparer.Ordinal).Order()
-            .Select(name => new CategoryChoice(name, filters.GetValueOrDefault(name), ApplyFilter)).ToArray();
-        Notify(nameof(Categories));
+        RefreshCategories();
         ApplyFilter();
         Status = $"Discovered {catalog.Length:N0} test cases.";
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        SaveSettings(settings => settings with
+        {
+            RecentAssemblies = settings.RecentAssemblies.Prepend(path).Distinct(comparer).Take(10).ToArray()
+        });
+    }
+
+    public void SavePreset()
+    {
+        var name = PresetName.Trim();
+        if (name.Length == 0)
+        {
+            Status = "Enter a name for the category preset.";
+            return;
+        }
+        if (FilterError.Length > 0)
+        {
+            Status = "Correct the advanced rule before saving the preset.";
+            return;
+        }
+
+        var preset = new CategoryPreset(name, MatchAll, AdvancedRule, CategoryNames(1), CategoryNames(2));
+        if (SaveSettings(settings => settings with
+        {
+            Presets = settings.Presets.Where(item => !string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase))
+                .Append(preset).OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToArray()
+        }, refreshPresets: true))
+        {
+            SelectedPreset = preset;
+            Status = $"Saved category preset \"{name}\".";
+        }
+    }
+
+    public void ApplyPreset()
+    {
+        if (SelectedPreset is not { } preset)
+            return;
+
+        categoryModes.Clear();
+        foreach (var name in preset.Include)
+            categoryModes[name] = 1;
+        foreach (var name in preset.Exclude)
+            categoryModes[name] = 2;
+        Set(ref matchAll, preset.MatchAll, nameof(MatchAll));
+        Set(ref advancedRule, preset.AdvancedRule, nameof(AdvancedRule));
+        RefreshCategories();
+        ApplyFilter();
+        Status = $"Applied category preset \"{preset.Name}\".";
+    }
+
+    public void ClearCategoryFilters()
+    {
+        categoryModes.Clear();
+        Set(ref matchAll, false, nameof(MatchAll));
+        Set(ref advancedRule, "", nameof(AdvancedRule));
+        RefreshCategories();
+        ApplyFilter();
+    }
+
+    public void ApplySourceMapping()
+    {
+        Source.Load();
+        if (SaveSettings(settings => settings with { BuildRoot = Source.BuildRoot, LocalRoot = Source.LocalRoot }))
+            Status = "Saved the source path mapping.";
+    }
+
+    private bool SaveSettings(Func<DesktopSettings, DesktopSettings> update, bool refreshPresets = false)
+    {
+        try
+        {
+            var settings = settingsStore.Update(update);
+            if (!recentAssemblies.SequenceEqual(settings.RecentAssemblies, StringComparer.Ordinal))
+            {
+                recentAssemblies = settings.RecentAssemblies;
+                Notify(nameof(RecentAssemblies));
+            }
+            if (refreshPresets)
+            {
+                presets = settings.Presets;
+                Notify(nameof(Presets));
+            }
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Status = $"Could not save settings. {exception.Message}";
+            return false;
+        }
+    }
+
+    private string[] CategoryNames(int mode) => categoryModes.Where(pair => pair.Value == mode).Select(pair => pair.Key)
+        .Order(StringComparer.Ordinal).ToArray();
+
+    private void RefreshCategories()
+    {
+        Categories = catalog.SelectMany(test => test.Categories).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+            .Select(name => new CategoryChoice(name, categoryModes.GetValueOrDefault(name), mode =>
+            {
+                if (mode == 0)
+                    categoryModes.Remove(name);
+                else
+                    categoryModes[name] = mode;
+                ApplyFilter();
+            })).ToArray();
+        Notify(nameof(Categories));
     }
 
     private static string ResolveAssembly(string input)
@@ -203,7 +346,24 @@ internal sealed class Workspace : Bindable
     {
         refreshTimer.Stop();
         Stop();
+        lastRun?.Dispose();
+        lastRun = null;
     }
+
+    public Task ExportAsync(Stream target, bool xml)
+    {
+        if ((xml ? !CanExportResult : !CanExportLog) || lastRun is not { } run)
+            throw new InvalidOperationException("There is no completed export of this type.");
+
+        if (target.CanSeek)
+        {
+            target.Position = 0;
+            target.SetLength(0);
+        }
+        return xml ? run.WriteResultAsync(target) : run.WriteLogAsync(target);
+    }
+
+    public void ReportExport(string message) => Status = message;
 
     private string[] SelectedCases() => matches.Where(test => checkedTests.Contains(test.FullName))
         .Select(test => test.FullName).ToArray();
@@ -213,6 +373,9 @@ internal sealed class Workspace : Bindable
         if (loadedAssembly is null || loadedAssembly != AssemblyPath || IsBusy || names.Length == 0)
             return;
 
+        lastRun?.Dispose();
+        var artifacts = new RunArtifacts(loadedAssembly, names.Length);
+        lastRun = artifacts;
         results.Clear();
         testOutput.Clear();
         startedTests.Clear();
@@ -260,10 +423,12 @@ internal sealed class Workspace : Bindable
             else if (entry is { Kind: "failure-code", TestId: { } testId, Error: { } error })
             {
                 failureCodes[testId] = error;
+                AppendLog($"{error.ExceptionType} · Error code: {error.Code} · HRESULT 0x{error.HResult:X8}{Environment.NewLine}");
             }
             else if (entry is { Kind: "result", Xml: { } resultXml })
             {
                 var report = XElement.Parse(resultXml);
+                artifacts.RecordResult(report);
                 suiteFailed = IsFailed(report);
                 foreach (var test in report.Descendants("test-case"))
                 {
@@ -287,6 +452,9 @@ internal sealed class Workspace : Bindable
             Status = suiteFailed && failed == 0 ? $"Suite failed · {results.Count:N0} cases reported" :
                 $"{results.Count:N0} completed · {failed:N0} failed";
         }
+        artifacts.Complete(Status);
+        if (artifacts.LogError is { } logError)
+            Status += $" · Log capture incomplete: {logError}";
         RefreshControls();
     }
 
@@ -297,6 +465,10 @@ internal sealed class Workspace : Bindable
             AppendLog($"{node.Attribute("result")?.Value}  {name}{Environment.NewLine}");
             if (node.Element("output") is { } output)
                 AppendLog(output.Value);
+            if (node.Element("failure")?.Element("message") is { } message)
+                AppendLog(message.Value + Environment.NewLine);
+            if (node.Element("failure")?.Element("stack-trace") is { } stack)
+                AppendLog(stack.Value + Environment.NewLine);
         }
         results[name] = node;
         if (visibleTests.TryGetValue(name, out var row))
@@ -366,8 +538,8 @@ internal sealed class Workspace : Bindable
         FilterError = "";
         try
         {
-            var include = Categories.Where(category => category.Mode == 1).Select(category => category.Name).ToArray();
-            var exclude = Categories.Where(category => category.Mode == 2).Select(category => category.Name).ToArray();
+            var include = CategoryNames(1);
+            var exclude = CategoryNames(2);
             var filter = string.IsNullOrWhiteSpace(AdvancedRule)
                 ? new Func<TestCase, bool>(test => !exclude.Any(test.Categories.Contains) &&
                     (include.Length == 0 || (MatchAll ? include.All(test.Categories.Contains) : include.Any(test.Categories.Contains))))
@@ -447,6 +619,7 @@ internal sealed class Workspace : Bindable
     private void AppendLog(string text)
     {
         const int limit = 96_000;
+        lastRun?.Append(text);
         runLog.Append(text);
         if (runLog.Length > limit)
             runLog.Remove(0, runLog.Length - limit);
@@ -473,6 +646,9 @@ internal sealed class Workspace : Bindable
         Notify(nameof(CanRun));
         Notify(nameof(CanRunSelected));
         Notify(nameof(CanRerun));
+        Notify(nameof(CanApplyPreset));
+        Notify(nameof(CanExportResult));
+        Notify(nameof(CanExportLog));
     }
 
     private static bool IsFailed(XElement result) => (string?)result.Attribute("result") == "Failed";
@@ -501,7 +677,7 @@ internal sealed class TestNode(string name, TestCase? test = null, bool selected
     }
 }
 
-internal sealed class CategoryChoice(string name, int mode, Action changed) : Bindable
+internal sealed class CategoryChoice(string name, int mode, Action<int> changed) : Bindable
 {
     private int selection = mode;
     public string Name { get; } = name;
@@ -511,7 +687,7 @@ internal sealed class CategoryChoice(string name, int mode, Action changed) : Bi
         set
         {
             if (value >= 0 && Set(ref selection, value))
-                changed();
+                changed(value);
         }
     }
 }

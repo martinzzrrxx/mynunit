@@ -37,11 +37,58 @@ internal sealed partial class MainWindow : Window
     }
 
     private async void Discover(object? sender, RoutedEventArgs e) => await workspace.DiscoverAsync();
+
+    private async void OpenRecent(object? sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox picker && e.AddedItems.OfType<string>().FirstOrDefault() is { } path)
+        {
+            picker.SelectedIndex = -1;
+            if (workspace.CanEdit)
+            {
+                workspace.AssemblyPath = path;
+                await workspace.DiscoverAsync();
+            }
+        }
+    }
+
+    private void ClearCategoryFilters(object? sender, RoutedEventArgs e) => workspace.ClearCategoryFilters();
+    private void SavePreset(object? sender, RoutedEventArgs e) => workspace.SavePreset();
+    private void ApplyPreset(object? sender, RoutedEventArgs e) => workspace.ApplyPreset();
     private async void RunSelected(object? sender, RoutedEventArgs e) => await workspace.RunSelectedAsync();
     private async void RunMatches(object? sender, RoutedEventArgs e) => await workspace.RunMatchedAsync();
     private async void RerunFailed(object? sender, RoutedEventArgs e) => await workspace.RerunFailedAsync();
     private void Stop(object? sender, RoutedEventArgs e) => workspace.Stop();
-    private void ApplySourceMapping(object? sender, RoutedEventArgs e) => workspace.Source.Load();
+    private void ApplySourceMapping(object? sender, RoutedEventArgs e) => workspace.ApplySourceMapping();
+
+    private async void ExportResult(object? sender, RoutedEventArgs e) => await ExportAsync(xml: true);
+    private async void ExportLog(object? sender, RoutedEventArgs e) => await ExportAsync(xml: false);
+
+    private async Task ExportAsync(bool xml)
+    {
+        var extension = xml ? "xml" : "log";
+        var label = xml ? "NUnit result XML" : "Run log";
+        try
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Export " + label,
+                SuggestedFileName = $"{workspace.ExportFileStem}.{extension}",
+                DefaultExtension = extension,
+                ShowOverwritePrompt = true,
+                FileTypeChoices = [new FilePickerFileType(label) { Patterns = [$"*.{extension}"] }]
+            });
+            if (file is null)
+                return;
+
+            await using (var stream = await file.OpenWriteAsync())
+                await workspace.ExportAsync(stream, xml);
+            workspace.ReportExport($"Exported {file.Name}.");
+        }
+        catch (Exception exception)
+        {
+            workspace.ReportExport($"Could not export {label}. {exception.Message}");
+        }
+    }
 
     private async void OpenSource(object? sender, RoutedEventArgs e)
     {

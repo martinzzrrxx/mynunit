@@ -29,8 +29,15 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
-          dotnet-runtime: 6.0.36
+          dotnet-version: |
+            6.0.428
+            10.0.x
+
+      - name: Check .NET 6 runtime
+        run: |
+          if (!(dotnet --list-runtimes | Select-String '^Microsoft\.NETCore\.App 6\.0\.36 ')) {
+              throw '.NET 6.0.36 is required for the net6.0 sample tests.'
+          }
 
       - name: Publish desktop
         run: dotnet publish src/MyNUnit.Desktop -c Release -r win-x64 --no-self-contained -o $env:MYNUNIT_PACKAGE

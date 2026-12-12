@@ -20,6 +20,10 @@ dotnet run --project src/MyNUnit.Desktop
 
 对于能够匹配到最终失败的 IPWorks 或原生错误，详情也会显示错误码和 HRESULT。
 
+**Recent files** 列出最近成功打开的程序集。**Category presets** 可以按名称保存和加载包含、排除、匹配方式和高级规则。源码路径映射在点击 **Apply mapping** 后保存。在 Windows 上，这些设置放在 `%LOCALAPPDATA%\MyNUnit\settings.json`。
+
+在 **Run output** 页签可导出最近一次运行的 NUnit 结果 XML 或完整的 Console / Trace 日志。停止运行后，已收到的日志仍可导出。有最终报告时才会启用 XML 导出。
+
 ## 命令行 Runner
 
 使用 .NET 10 SDK 或更高版本构建。Runner 目标为 `net6.0`，以便在 .NET 6 进程中运行现有 IPWorks 测试。如果机器没有 .NET 6，Runner 可以使用已安装的更高主版本。测试程序集和依赖仍须与所选运行时兼容。执行明确面向更高运行时的测试时，可以用 `dotnet exec --runtimeconfig <目标运行时配置> <Runner DLL> ...` 指定运行时。

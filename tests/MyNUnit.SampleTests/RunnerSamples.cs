@@ -41,6 +41,13 @@ public sealed class RunnerSamples
         Trace.WriteLine("sample running");
         await Task.Delay(TimeSpan.FromSeconds(30));
     }
+
+    [Test]
+    public void WritesLongRunLog()
+    {
+        Trace.WriteLine("first log marker");
+        Console.WriteLine(new string('L', 110_000));
+    }
 }
 
 [TestFixture]

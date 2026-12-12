@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using MyNUnit.Desktop;
+using System.Text;
+using System.Xml.Linq;
 
 if (args.Length is < 1 or > 2)
     throw new ArgumentException("Specify the modern sample DLL and, on Windows, the optional legacy sample DLL.");
@@ -10,7 +12,9 @@ using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 await using var session = HeadlessUnitTestSession.StartNew(typeof(SmokeAppBuilder));
 await session.Dispatch<int>(async () =>
 {
-    var workspace = new Workspace();
+    var settingsDirectory = Directory.CreateTempSubdirectory("mynunit-smoke-settings-");
+    var settingsStore = new SettingsStore(Path.Combine(settingsDirectory.FullName, "settings.json"));
+    var workspace = new Workspace(settingsStore);
     var window = new MainWindow(workspace, null);
     window.Show();
     try
@@ -20,10 +24,14 @@ await session.Dispatch<int>(async () =>
         if (args.Length == 2)
             await VerifySuite(args[1], "WritesOutput", "ThrowsNativeError", "legacy native error",
                 ["legacy-stdout-1", "legacy-stderr-1", "legacy-trace-1"], expectCode: true);
+        await VerifySavedSettings();
     }
     finally
     {
         window.Close();
+        File.Delete(Path.Combine(settingsDirectory.FullName, "settings.json"));
+        File.Delete(Path.Combine(settingsDirectory.FullName, "settings.json.lock"));
+        settingsDirectory.Delete();
     }
     return 0;
 
@@ -56,6 +64,13 @@ await session.Dispatch<int>(async () =>
             $"The selected test did not pass. {workspace.Status}");
         Require(markers.All(marker => workspace.ConsoleText.Contains(marker, StringComparison.Ordinal)),
             "The run lost Console or Trace output.");
+        var report = XDocument.Parse(await Export(xml: true));
+        var test = report.Descendants("test-case").Single();
+        Require(report.Root?.Name == "test-run" && (string?)report.Root.Attribute("passed") == "1" &&
+            (string?)test.Attribute("name") == selected.Name, "The exported NUnit report did not match the selected test.");
+        var exportedLog = await Export(xml: false);
+        Require(markers.All(marker => exportedLog.Contains(marker, StringComparison.Ordinal)),
+            "The exported log lost Console or Trace output.");
 
         workspace.AdvancedRule = "";
         workspace.Search = failing;
@@ -67,6 +82,11 @@ await session.Dispatch<int>(async () =>
         Require(!expectCode || detail.Contains("Error code: 12345", StringComparison.Ordinal),
             "The failure detail did not contain the legacy error code.");
         Require(workspace.Source.Lines.Any(line => line.IsTarget), "The source preview did not load the failed line.");
+        var failureReport = XDocument.Parse(await Export(xml: true));
+        Require((string?)failureReport.Root?.Attribute("result") == "Failed" &&
+            failureReport.Descendants("failure").Any(node => node.Value.Contains(message, StringComparison.Ordinal)) &&
+            (await Export(xml: false)).Contains(message, StringComparison.Ordinal),
+            "The exported result or log lost the failure.");
 
         await workspace.RerunFailedAsync();
         Require(workspace.Status == "1 completed · 1 failed" && failure.Outcome == "Failed",
@@ -88,6 +108,14 @@ await session.Dispatch<int>(async () =>
             Require(interrupted.Outcome == "Interrupted" &&
                 workspace.Status == "Runner exited before returning the result report (exit code 0).",
                 $"An early exit was not reported as an interruption. {workspace.Status}");
+            Require(!workspace.CanExportResult && workspace.CanExportLog, "An interrupted run exposed stale XML.");
+
+            workspace.Search = "WritesLongRunLog";
+            await workspace.RunMatchedAsync();
+            var fullLog = await Export(xml: false);
+            Require(fullLog.Length > 110_000 && fullLog.Contains("first log marker", StringComparison.Ordinal) &&
+                !workspace.ConsoleText.Contains("first log marker", StringComparison.Ordinal),
+                "The log export should include text older than the visible output buffer.");
         }
 
         workspace.Search = expectCode ? "WritesTraceBeforeWaiting" : "WaitsAfterWritingTrace";
@@ -101,11 +129,71 @@ await session.Dispatch<int>(async () =>
         await pending;
         Require(waiting.Outcome == "Stopped" && workspace.CanRun && workspace.ConsoleText.Contains(marker, StringComparison.Ordinal),
             $"The tool did not recover cleanly from cancellation. {workspace.Status}");
+        Require(!workspace.CanExportResult && workspace.CanExportLog &&
+            (await Export(xml: false)).Contains(marker, StringComparison.Ordinal), "Cancellation should preserve its partial log only.");
 
         workspace.Search = $"{passing}(1)";
         await workspace.RunMatchedAsync();
         Require(workspace.Status == "1 completed · 0 failed",
             $"The next run after cancellation did not pass. {workspace.Status}");
+    }
+
+    async Task<string> Export(bool xml)
+    {
+        using var target = new MemoryStream();
+        target.SetLength(200_000);
+        target.Position = 10;
+        await workspace.ExportAsync(target, xml);
+        var bytes = target.ToArray();
+        Require(bytes.Length < 200_000 && bytes[0] != 0, "Export did not replace the existing output.");
+        return Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
+    }
+
+    async Task VerifySavedSettings()
+    {
+        var lastPath = workspace.AssemblyPath;
+        var lastLog = await Export(xml: false);
+        workspace.ClearCategoryFilters();
+        workspace.MatchAll = true;
+        workspace.Categories.Single(category => category.Name == "Network").Mode = 1;
+        workspace.Categories.Single(category => category.Name == "Quarantined").Mode = 2;
+        workspace.PresetName = "Workday";
+        workspace.SavePreset();
+        workspace.PresetName = "With exceptions";
+        workspace.AdvancedRule = "cat == Network || cat == Quarantined";
+        workspace.SavePreset();
+        workspace.Source.BuildRoot = "build-root";
+        workspace.Source.LocalRoot = Path.GetDirectoryName(lastPath)!;
+        workspace.ApplySourceMapping();
+
+        await workspace.DiscoverAsync();
+        Require(lastLog == await Export(xml: false), "Discovering tests replaced the last run export.");
+        var restored = new Workspace(settingsStore);
+        try
+        {
+            Require(restored.AssemblyPath == lastPath && restored.RecentAssemblies.Count == args.Length,
+                "Recent assemblies were not restored.");
+            Require(restored.Source.BuildRoot == "build-root" && restored.Source.LocalRoot == workspace.Source.LocalRoot,
+                "Source path mapping was not restored.");
+            restored.SelectedPreset = restored.Presets.Single(preset => preset.Name == "Workday");
+            restored.ApplyPreset();
+            await restored.DiscoverAsync();
+            Require(restored.MatchAll && restored.AdvancedRule.Length == 0 && FindCases(restored.TestTree).Count() == 2 &&
+                restored.Categories.Single(category => category.Name == "Network").Mode == 1 &&
+                restored.Categories.Single(category => category.Name == "Quarantined").Mode == 2,
+                "The preset was not restored and applied before discovery.");
+            restored.SelectedPreset = restored.Presets.Single(preset => preset.Name == "With exceptions");
+            restored.ApplyPreset();
+            Require(FindCases(restored.TestTree).Count() == 3, "The advanced preset did not preserve its rule.");
+            restored.PresetName = "WORKDAY";
+            restored.SavePreset();
+            Require(restored.Presets.Count == 2 && restored.SelectedPreset?.Name == "WORKDAY",
+                "Saving an existing preset name created a duplicate.");
+        }
+        finally
+        {
+            restored.Close();
+        }
     }
 }, timeout.Token).WaitAsync(timeout.Token);
 
