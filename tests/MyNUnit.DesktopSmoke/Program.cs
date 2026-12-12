@@ -155,8 +155,14 @@ await session.Dispatch<int>(async () =>
         var lastLog = await Export(xml: false);
         workspace.ClearCategoryFilters();
         workspace.MatchAll = true;
-        workspace.Categories.Single(category => category.Name == "Network").Mode = 1;
-        workspace.Categories.Single(category => category.Name == "Quarantined").Mode = 2;
+        var network = workspace.Categories.Single(category => category.Name == "Network");
+        var quarantined = workspace.Categories.Single(category => category.Name == "Quarantined");
+        network.Excluded = true;
+        network.Included = true;
+        quarantined.Included = true;
+        quarantined.Excluded = true;
+        Require(network.Included && !network.Excluded && quarantined.Excluded && !quarantined.Included,
+            "A category should have only one active filter mode.");
         workspace.PresetName = "Workday";
         workspace.SavePreset();
         workspace.PresetName = "With exceptions";

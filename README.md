@@ -16,11 +16,11 @@ dotnet run --project src/MyNUnit.Desktop
 ((cat == TCPServer || cat == Streams) && cat != Exclude) || cat == Config
 ```
 
-失败详情会列出堆栈中带文件名和行号的帧。选中一帧可预览本地源码并高亮对应行。构建路径和当前机器的目录不同时，用 **Source path mapping** 填写两个源码根目录。预览读取当前机器上的文件，行号来自该次测试的构建产物。
+失败详情会列出堆栈中带文件名和行号的帧。选中一帧可预览本地源码并高亮对应行。构建路径和当前机器的目录不同时，用 **Path mapping…** 填写两个源码根目录。预览读取当前机器上的文件，行号来自该次测试的构建产物。
 
 对于能够匹配到最终失败的 IPWorks 或原生错误，详情也会显示错误码和 HRESULT。
 
-**Recent files** 列出最近成功打开的程序集。**Category presets** 可以按名称保存和加载包含、排除、匹配方式和高级规则。源码路径映射在点击 **Apply mapping** 后保存。在 Windows 上，这些设置放在 `%LOCALAPPDATA%\MyNUnit\settings.json`。
+**Recent files** 列出最近成功打开的程序集。Category filters 中的 **Presets…** 可以按名称保存和加载包含、排除、匹配方式和高级规则。源码路径映射在点击 **Apply mapping** 后保存。在 Windows 上，这些设置放在 `%LOCALAPPDATA%\MyNUnit\settings.json`。
 
 在 **Run output** 页签可导出最近一次运行的 NUnit 结果 XML 或完整的 Console / Trace 日志。停止运行后，已收到的日志仍可导出。有最终报告时才会启用 XML 导出。
 

@@ -70,6 +70,7 @@ internal sealed class Workspace : Bindable
     public string Search { get => search; set { if (Set(ref search, value)) ApplyFilter(); } }
     public bool MatchAll { get => matchAll; set { if (Set(ref matchAll, value)) ApplyFilter(); } }
     public string AdvancedRule { get => advancedRule; set { if (Set(ref advancedRule, value)) ApplyFilter(); } }
+    public bool HasAdvancedRule => !string.IsNullOrWhiteSpace(AdvancedRule);
     public IReadOnlyList<string> RecentAssemblies => recentAssemblies;
     public IReadOnlyList<CategoryPreset> Presets => presets;
     public string PresetName { get => presetName; set => Set(ref presetName, value); }
@@ -96,7 +97,16 @@ internal sealed class Workspace : Bindable
     public bool CanRunSelected => CanRun && SelectedCases().Length > 0;
     public bool CanRerun => !IsBusy && loadedAssembly == AssemblyPath && results.Values.Any(IsFailed);
     public string Status { get => status; private set => Set(ref status, value); }
-    public string FilterError { get => filterError; private set => Set(ref filterError, value); }
+    public string FilterError
+    {
+        get => filterError;
+        private set
+        {
+            if (Set(ref filterError, value))
+                Notify(nameof(HasFilterError));
+        }
+    }
+    public bool HasFilterError => FilterError.Length != 0;
     public string ConsoleText { get => consoleText; private set => Set(ref consoleText, value); }
     public bool CanExportResult => !IsBusy && lastRun?.HasResult == true;
     public bool CanExportLog => !IsBusy && lastRun?.HasLog == true;
@@ -110,12 +120,14 @@ internal sealed class Workspace : Bindable
             if (!Set(ref selectedNode, value))
                 return;
             Notify(nameof(SelectedTitle));
+            Notify(nameof(HasSelectedTest));
             Notify(nameof(SelectedDetail));
             UpdateSource();
         }
     }
 
-    public string SelectedTitle => SelectedNode?.Case?.Name ?? "Test details";
+    public string SelectedTitle => SelectedNode?.Case?.Name ?? "";
+    public bool HasSelectedTest => SelectedNode?.IsTest == true;
 
     public string SelectedDetail
     {
@@ -535,12 +547,13 @@ internal sealed class Workspace : Bindable
 
     private void ApplyFilter()
     {
+        Notify(nameof(HasAdvancedRule));
         FilterError = "";
         try
         {
             var include = CategoryNames(1);
             var exclude = CategoryNames(2);
-            var filter = string.IsNullOrWhiteSpace(AdvancedRule)
+            var filter = !HasAdvancedRule
                 ? new Func<TestCase, bool>(test => !exclude.Any(test.Categories.Contains) &&
                     (include.Length == 0 || (MatchAll ? include.All(test.Categories.Contains) : include.Any(test.Categories.Contains))))
                 : new CategoryExpression(AdvancedRule).Parse();
@@ -681,13 +694,27 @@ internal sealed class CategoryChoice(string name, int mode, Action<int> changed)
 {
     private int selection = mode;
     public string Name { get; } = name;
+    public bool Included
+    {
+        get => Mode == 1;
+        set { if (value || Included) Mode = value ? 1 : 0; }
+    }
+    public bool Excluded
+    {
+        get => Mode == 2;
+        set { if (value || Excluded) Mode = value ? 2 : 0; }
+    }
     public int Mode
     {
         get => selection;
         set
         {
-            if (value >= 0 && Set(ref selection, value))
+            if (value is >= 0 and <= 2 && Set(ref selection, value))
+            {
+                Notify(nameof(Included));
+                Notify(nameof(Excluded));
                 changed(value);
+            }
         }
     }
 }
