@@ -18,6 +18,7 @@ internal sealed record DesktopSettings(string[] RecentAssemblies, CategoryPreset
     public static DesktopSettings Empty { get; } = new([], [], "", "");
     public Dictionary<string, AssemblySelection> AssemblySelections { get; init; } = new();
     public WindowLayout? WindowLayout { get; init; }
+    public string ColorTheme { get; init; } = "System";
 }
 
 internal sealed class SettingsStore(string path)

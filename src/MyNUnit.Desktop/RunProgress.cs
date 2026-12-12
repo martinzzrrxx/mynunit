@@ -168,12 +168,12 @@ internal sealed class RunProgress : Bindable
 
 internal sealed class RunTile(string fullName, string name, string? id = null) : Bindable
 {
-    private static readonly IBrush Passed = Brush.Parse("#48C791");
-    private static readonly IBrush Failed = Brush.Parse("#EE6977");
-    private static readonly IBrush Running = Brush.Parse("#5EA8F2");
-    private static readonly IBrush Skipped = Brush.Parse("#C9A76A");
-    private static readonly IBrush Pending = Brush.Parse("#344557");
-    private static readonly IBrush Unfinished = Brush.Parse("#647487");
+    private static readonly IBrush Passed = Brush.Parse("#2A9064");
+    private static readonly IBrush Failed = Brush.Parse("#D84F60");
+    private static readonly IBrush Running = Brush.Parse("#3B82CB");
+    private static readonly IBrush Skipped = Brush.Parse("#A47E30");
+    private static readonly IBrush Pending = Brush.Parse("#65798E");
+    private static readonly IBrush Unfinished = Brush.Parse("#8A778A");
 
     public string FullName { get; } = fullName;
     public string Name { get; } = name;

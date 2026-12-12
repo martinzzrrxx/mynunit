@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
+using Avalonia.Styling;
 using Avalonia.Threading;
 
 namespace MyNUnit.Desktop;
@@ -34,6 +35,7 @@ internal sealed class Workspace : Bindable
     private string? loadedAssembly;
     private CancellationTokenSource? operation;
     private string assemblyPath = "";
+    private string colorTheme = "System";
     private string search = "";
     private bool matchAll;
     private string advancedRule = "";
@@ -56,16 +58,20 @@ internal sealed class Workspace : Bindable
             Source.BuildRoot = settings.BuildRoot;
             Source.LocalRoot = settings.LocalRoot;
             WindowLayout = settings.WindowLayout;
+            if (ColorThemes.Contains(settings.ColorTheme))
+                colorTheme = settings.ColorTheme;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
             Status = $"Could not read settings. {exception.Message}";
         }
+        Usage.Sample();
         refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
         refreshTimer.Tick += (_, _) =>
         {
             RefreshLog();
             Progress.Tick();
+            Usage.Sample();
             if (loadedAssembly is not null && selectionSaveDue <= DateTime.UtcNow)
                 SaveSelection();
         };
@@ -82,6 +88,25 @@ internal sealed class Workspace : Bindable
         }
     }
     public WindowLayout? WindowLayout { get; private set; }
+    public IReadOnlyList<string> ColorThemes { get; } = ["System", "Light", "Dark"];
+    public string ColorTheme
+    {
+        get => colorTheme;
+        set
+        {
+            if (!ColorThemes.Contains(value) || !Set(ref colorTheme, value))
+                return;
+
+            Notify(nameof(ColorThemeVariant));
+            SaveSettings(settings => settings with { ColorTheme = value });
+        }
+    }
+    public ThemeVariant ColorThemeVariant => ColorTheme switch
+    {
+        "Light" => ThemeVariant.Light,
+        "Dark" => ThemeVariant.Dark,
+        _ => ThemeVariant.Default
+    };
     public string LoadedAssemblyName => Path.GetFileName(loadedAssembly) ?? "";
     public string? LoadedAssemblyPath => loadedAssembly;
     public string Search { get => search; set { if (Set(ref search, value)) UpdateFilterSelection(); } }
@@ -131,6 +156,7 @@ internal sealed class Workspace : Bindable
     public bool CanExportLog => !IsBusy && lastRun?.HasLog == true;
     public string ExportFileStem => lastRun?.FileStem ?? "MyNUnit";
     public RunProgress Progress { get; } = new();
+    public ProcessUsage Usage { get; } = new();
 
     public TestNode? SelectedNode
     {
@@ -451,6 +477,7 @@ internal sealed class Workspace : Bindable
     public void Close()
     {
         refreshTimer.Stop();
+        Usage.Dispose();
         SaveSelection();
         Stop();
         lastRun?.Dispose();

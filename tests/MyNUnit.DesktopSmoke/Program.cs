@@ -3,6 +3,8 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MyNUnit.Desktop;
@@ -25,11 +27,19 @@ await session.Dispatch<int>(async () =>
     window.Show();
     try
     {
+        VerifyTheme();
+        await VerifyProcessUsage();
         await VerifySuite(args[0], "WritesAllOutput", "FailsWithSourceLocation", "sample failure",
             ["console-1", "error-1", "trace-1"], expectCode: false);
         if (args.Length == 2)
+        {
+            window.FindControl<ComboBox>("ColorThemePicker")!.SelectedItem = "Dark";
+            Dispatcher.UIThread.RunJobs();
+            Require(window.ActualThemeVariant == ThemeVariant.Dark, "The live theme did not switch to Dark.");
             await VerifySuite(args[1], "WritesOutput", "ThrowsNativeError", "legacy native error",
                 ["legacy-stdout-1", "legacy-stderr-1", "legacy-trace-1"], expectCode: true);
+            window.FindControl<ComboBox>("ColorThemePicker")!.SelectedItem = "Light";
+        }
         await VerifySavedSettings();
         VerifyProgressPaging();
     }
@@ -42,6 +52,41 @@ await session.Dispatch<int>(async () =>
         settingsDirectory.Delete();
     }
     return 0;
+
+    async Task VerifyProcessUsage()
+    {
+        var label = window.FindControl<TextBlock>("ProcessUsageStatus")!;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        while (label.Text?.StartsWith("CPU —", StringComparison.Ordinal) == true && !deadline.IsCancellationRequested)
+            await Task.Delay(25, timeout.Token);
+        Require(label.Text is { } sample && sample.StartsWith("CPU ", StringComparison.Ordinal) &&
+            !sample.StartsWith("CPU —", StringComparison.Ordinal) && sample.Contains(" · RAM ", StringComparison.Ordinal) &&
+            sample.EndsWith(" MiB", StringComparison.Ordinal),
+            $"The status bar did not report a CPU and memory sample: {label.Text}.");
+    }
+
+    void VerifyTheme()
+    {
+        var picker = window.FindControl<ComboBox>("ColorThemePicker")!;
+        Require(Equals(picker.SelectedItem, "System") && window.RequestedThemeVariant == ThemeVariant.Default,
+            "Settings from an older version should follow the system theme.");
+
+        var sourcePreview = window.FindControl<Border>("SourceViewport")!;
+        picker.SelectedItem = "Dark";
+        Dispatcher.UIThread.RunJobs();
+        Require(window.ActualThemeVariant == ThemeVariant.Dark && settingsStore.Load().ColorTheme == "Dark",
+            "Choosing Dark did not apply and save the theme.");
+        var darkBackground = ((ISolidColorBrush)window.Background!).Color;
+        var darkSource = ((ISolidColorBrush)sourcePreview.Background!).Color;
+
+        picker.SelectedItem = "Light";
+        Dispatcher.UIThread.RunJobs();
+        Require(window.ActualThemeVariant == ThemeVariant.Light && settingsStore.Load().ColorTheme == "Light" &&
+            window.Background is ISolidColorBrush lightBackground && lightBackground.Color.G > darkBackground.G &&
+            sourcePreview.Background is ISolidColorBrush lightSource && lightSource.Color.G > darkSource.G,
+            "Choosing Light did not update and save the window and source preview colors.");
+    }
 
     async Task VerifySuite(string path, string passing, string failing, string message, string[] markers, bool expectCode)
     {
@@ -222,6 +267,7 @@ await session.Dispatch<int>(async () =>
             Dispatcher.UIThread.RunJobs();
             Require(ReferenceEquals(tree.SelectedItem, node), "Right-click did not target the clicked node.");
             var item = window.GetVisualDescendants().OfType<MenuItem>().Single(item => Equals(item.Header, action));
+            Require(item.ActualThemeVariant == window.ActualThemeVariant, "The context menu did not inherit the window theme.");
             var menuPoint = item.TranslatePoint(new Point(item.Bounds.Width / 2, item.Bounds.Height / 2), window)!.Value;
             window.MouseDown(menuPoint, MouseButton.Left);
             window.MouseUp(menuPoint, MouseButton.Left);
@@ -315,6 +361,9 @@ await session.Dispatch<int>(async () =>
             Dispatcher.UIThread.RunJobs();
             Require(expectedSize == restoredWindow.ClientSize, $"Window size was not restored: {restoredWindow.ClientSize}.");
             RequirePanelRatios(restoredWindow);
+            Require(restoredWindow.ActualThemeVariant == ThemeVariant.Light &&
+                Equals(restoredWindow.FindControl<ComboBox>("ColorThemePicker")?.SelectedItem, "Light"),
+                "The chosen color theme was not restored on startup.");
             while (restored.IsBusy)
                 await Task.Delay(25, timeout.Token);
             Require(restored.LoadedAssemblyPath == lastPath && restored.CanRun && restored.CanRunCheckedMatches,
