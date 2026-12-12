@@ -10,13 +10,10 @@
     </Window.Resources>
     <Grid RowDefinitions="Auto,*,Auto">
         <Border Background="#182330" BorderBrush="#2A3948" BorderThickness="0,0,0,1" Padding="12,7">
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="6">
-                <TextBlock Text="MyNUnit" FontSize="15" FontWeight="SemiBold" Margin="0,0,8,0" VerticalAlignment="Center" />
-                <TextBox Grid.Column="1" Text="{Binding AssemblyPath}" PlaceholderText="Test assembly or build folder"
-                         IsEnabled="{Binding CanEdit}" />
-                <Button Grid.Column="2" Content="Browse…" Click="Browse" IsEnabled="{Binding CanEdit}" />
-                <Button Grid.Column="3" Content="Discover" Click="Discover" IsEnabled="{Binding CanEdit}" />
-                <ComboBox Grid.Column="4" Width="108" PlaceholderText="Recent files" ItemsSource="{Binding RecentAssemblies}"
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
+                <Button Content="Browse…" Click="Browse" IsEnabled="{Binding CanEdit}" />
+                <ComboBox x:Name="RecentAssemblyPicker" Grid.Column="1" Width="108" PlaceholderText="Recent files"
+                          ItemsSource="{Binding RecentAssemblies}"
                           IsEnabled="{Binding CanEdit}" SelectionChanged="OpenRecent">
                     <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="x:String">
@@ -24,6 +21,46 @@
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
+                <Grid Grid.Column="2" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="5"
+                      IsVisible="{Binding Progress.IsVisible}" VerticalAlignment="Center" Margin="10,0,6,0">
+                    <Button Content="‹" Width="20" MinWidth="0" Padding="0" HorizontalContentAlignment="Center"
+                            IsVisible="{Binding Progress.HasPages}" IsEnabled="{Binding Progress.CanGoBack}"
+                            AutomationProperties.Name="Previous page of test results" Click="PreviousProgressPage" />
+                    <ItemsControl x:Name="TestRunProgress" Grid.Column="1" ItemsSource="{Binding Progress.VisibleTiles}"
+                                  VerticalAlignment="Center" PointerEntered="ProgressPointerEntered" PointerExited="ProgressPointerExited"
+                                  AutomationProperties.Name="Test run progress" SizeChanged="ProgressViewportResized">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="local:RunTile">
+                                <Button MinWidth="0" Height="21" MinHeight="0" Padding="0" Margin="1,0"
+                                        BorderThickness="0" Background="Transparent" HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
+                                        AutomationProperties.Name="{Binding Summary}" Click="OpenProgressTile">
+                                    <ToolTip.Tip>
+                                        <TextBlock Text="{Binding Summary}" MaxWidth="350" TextWrapping="Wrap" />
+                                    </ToolTip.Tip>
+                                    <Border Height="18" CornerRadius="2" Background="{Binding Fill}" />
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Grid.Column="2" Content="›" Width="20" MinWidth="0" Padding="0" HorizontalContentAlignment="Center"
+                            IsVisible="{Binding Progress.HasPages}" IsEnabled="{Binding Progress.CanGoForward}"
+                            AutomationProperties.Name="Next page of test results" Click="NextProgressPage" />
+                    <TextBlock Grid.Column="3" Classes="muted" Text="{Binding Progress.PageText}" IsVisible="{Binding Progress.HasPages}"
+                               MaxWidth="48" TextTrimming="CharacterEllipsis" FontSize="10" VerticalAlignment="Center"
+                               ToolTip.Tip="{Binding Progress.PageText}" />
+                    <TextBlock Grid.Column="4" Classes="muted" Text="{Binding Progress.Summary}" MaxWidth="104" TextTrimming="CharacterEllipsis"
+                               FontSize="11" VerticalAlignment="Center" ToolTip.Tip="{Binding Progress.Summary}" />
+                </Grid>
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="5">
+                    <Button Content="Stop" Click="Stop" IsEnabled="{Binding IsBusy}" />
+                    <Button Content="Rerun failed" Click="RerunFailed" IsEnabled="{Binding CanRerun}" />
+                    <Button Content="Run selected" Click="RunSelected" IsEnabled="{Binding CanRunSelected}" />
+                    <Button Classes="primary" Content="Run matches" Click="RunMatches" IsEnabled="{Binding CanRun}" />
+                </StackPanel>
             </Grid>
         </Border>
         <Grid Grid.Row="1" Margin="8" ColumnSpacing="4">
@@ -57,13 +94,17 @@
                             </TreeView.Styles>
                             <TreeView.ItemTemplate>
                                 <TreeDataTemplate x:DataType="local:TestNode" ItemsSource="{Binding Children}">
-                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                                         <CheckBox Classes="cell" IsVisible="{Binding IsTest}" IsChecked="{Binding IsChecked, Mode=TwoWay}"
                                                   AutomationProperties.Name="{Binding Name}" Margin="0,0,3,0" />
                                         <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center"
                                                    TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
                                         <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Outcome}" FontSize="11"
                                                    VerticalAlignment="Center" Margin="6,0,4,0" />
+                                        <TextBlock Grid.Column="3" Classes="muted" Text="{Binding Duration}" FontSize="11"
+                                                   Width="68" TextAlignment="Right" IsVisible="{Binding IsTest}"
+                                                   VerticalAlignment="Center" Margin="3,0,6,0"
+                                                   ToolTip.Tip="NUnit-reported test duration" />
                                     </Grid>
                                 </TreeDataTemplate>
                             </TreeView.ItemTemplate>
@@ -147,7 +188,7 @@
             </Grid>
             <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Background="#2A3948" />
             <Border Grid.Column="2" Background="#192431" CornerRadius="5" Padding="8">
-                <TabControl>
+                <TabControl x:Name="DetailsTabs">
                     <TabItem Header="Test details">
                         <Grid RowDefinitions="Auto,*,4,Auto,*" RowSpacing="5" Margin="0,5,0,0">
                             <TextBlock Classes="section" Text="{Binding SelectedTitle}" TextTrimming="CharacterEllipsis"
@@ -218,16 +259,13 @@
                 </TabControl>
             </Border>
         </Grid>
-        <Border Grid.Row="2" Background="#182330" BorderBrush="#2A3948" BorderThickness="0,1,0,0" Padding="12,6">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+        <Border Grid.Row="2" Background="#182330" BorderBrush="#2A3948" BorderThickness="0,1,0,0" Padding="12,5">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                 <TextBlock Classes="muted" Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}"
-                           VerticalAlignment="Center" />
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5">
-                    <Button Content="Stop" Click="Stop" IsEnabled="{Binding IsBusy}" />
-                    <Button Content="Rerun failed" Click="RerunFailed" IsEnabled="{Binding CanRerun}" />
-                    <Button Content="Run selected" Click="RunSelected" IsEnabled="{Binding CanRunSelected}" />
-                    <Button Classes="primary" Content="Run matches" Click="RunMatches" IsEnabled="{Binding CanRun}" />
-                </StackPanel>
+                           FontSize="11" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Classes="muted" Text="{Binding LoadedAssemblyName}"
+                           ToolTip.Tip="{Binding LoadedAssemblyPath}" TextTrimming="CharacterEllipsis"
+                           MaxWidth="300" FontSize="11" VerticalAlignment="Center" />
             </Grid>
         </Border>
     </Grid>

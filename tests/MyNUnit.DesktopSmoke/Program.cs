@@ -1,6 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using MyNUnit.Desktop;
 using System.Text;
 using System.Xml.Linq;
@@ -25,6 +28,7 @@ await session.Dispatch<int>(async () =>
             await VerifySuite(args[1], "WritesOutput", "ThrowsNativeError", "legacy native error",
                 ["legacy-stdout-1", "legacy-stderr-1", "legacy-trace-1"], expectCode: true);
         await VerifySavedSettings();
+        VerifyProgressPaging();
     }
     finally
     {
@@ -62,6 +66,19 @@ await session.Dispatch<int>(async () =>
         await workspace.RunSelectedAsync();
         Require(workspace.Status == "1 completed · 0 failed" && selected.Outcome == "Passed",
             $"The selected test did not pass. {workspace.Status}");
+        var progressStrip = window.FindControl<ItemsControl>("TestRunProgress")!;
+        var passedTile = workspace.Progress.VisibleTiles.Single();
+        Dispatcher.UIThread.RunJobs();
+        var passedTileButton = progressStrip.GetVisualDescendants().OfType<Button>()
+            .Single(button => ReferenceEquals(button.DataContext, passedTile));
+        Require(workspace.Progress is { Total: 1, Completed: 1 } && passedTile.Outcome == "Passed" &&
+            passedTile.Summary.Contains(selected.Duration, StringComparison.Ordinal) && selected.Duration.Length > 0 &&
+            ReferenceEquals(progressStrip.ItemsSource, workspace.Progress.VisibleTiles) &&
+            progressStrip.Bounds.Width > 300 && passedTileButton.Bounds.Width > 300,
+            "The selected run did not report progress and duration.");
+        workspace.SelectedNode = selected;
+        Require(workspace.SelectedDetail.Contains(selected.Duration, StringComparison.Ordinal),
+            "The test details did not show the same duration as the tree.");
         Require(markers.All(marker => workspace.ConsoleText.Contains(marker, StringComparison.Ordinal)),
             "The run lost Console or Trace output.");
         var report = XDocument.Parse(await Export(xml: true));
@@ -72,6 +89,25 @@ await session.Dispatch<int>(async () =>
         Require(markers.All(marker => exportedLog.Contains(marker, StringComparison.Ordinal)),
             "The exported log lost Console or Trace output.");
 
+        var sawPartialProgress = false;
+        void ObserveProgress(object? sender, System.ComponentModel.PropertyChangedEventArgs notification)
+        {
+            if (notification.PropertyName == nameof(RunProgress.Completed) && workspace.IsBusy &&
+                workspace.Progress.Completed == 1 && workspace.Progress.Total == 2)
+                sawPartialProgress = true;
+        }
+        workspace.Progress.PropertyChanged += ObserveProgress;
+        try
+        {
+            await workspace.RunMatchedAsync();
+        }
+        finally
+        {
+            workspace.Progress.PropertyChanged -= ObserveProgress;
+        }
+        Require(sawPartialProgress && workspace.Progress is { Total: 2, Completed: 2 } &&
+            cases.All(test => test.Duration.Length > 0), "Batch progress did not update as each case finished.");
+
         workspace.AdvancedRule = "";
         workspace.Search = failing;
         var failure = FindCases(workspace.TestTree).Single();
@@ -81,6 +117,8 @@ await session.Dispatch<int>(async () =>
         Require(failure.Outcome == "Failed" && detail.Contains(message, StringComparison.Ordinal), "The failure detail was not shown.");
         Require(!expectCode || detail.Contains("Error code: 12345", StringComparison.Ordinal),
             "The failure detail did not contain the legacy error code.");
+        Require(failure.Duration.Length > 0 && workspace.Progress.Completed == workspace.Progress.Total,
+            "A failed result did not count toward progress or report its duration.");
         Require(workspace.Source.Lines.Any(line => line.IsTarget), "The source preview did not load the failed line.");
         var failureReport = XDocument.Parse(await Export(xml: true));
         Require((string?)failureReport.Root?.Attribute("result") == "Failed" &&
@@ -91,6 +129,19 @@ await session.Dispatch<int>(async () =>
         await workspace.RerunFailedAsync();
         Require(workspace.Status == "1 completed · 1 failed" && failure.Outcome == "Failed",
             $"Rerun failed did not return a fresh result. {workspace.Status}");
+
+        var failedTile = workspace.Progress.VisibleTiles.Single();
+        Require(failedTile.Outcome == "Failed" && !Equals(failedTile.Fill, passedTile.Fill) &&
+            failedTile.Summary.Contains(failure.Duration, StringComparison.Ordinal), "The failed tile lost its color or tooltip details.");
+        workspace.Search = "NoSuchVisibleCase";
+        var details = window.FindControl<TabControl>("DetailsTabs")!;
+        details.SelectedIndex = 1;
+        Dispatcher.UIThread.RunJobs();
+        var tileButton = progressStrip.GetVisualDescendants().OfType<Button>()
+            .Single(button => ReferenceEquals(button.DataContext, failedTile));
+        tileButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(details.SelectedIndex == 0 && workspace.SelectedDetail.Contains(message, StringComparison.Ordinal) &&
+            workspace.Source.Lines.Any(line => line.IsTarget), "Clicking a filtered-out case's tile did not open its failure.");
 
         workspace.Search = "RequiresSetup";
         var setup = FindCases(workspace.TestTree).Single();
@@ -125,10 +176,15 @@ await session.Dispatch<int>(async () =>
         while (workspace.IsBusy && !workspace.ConsoleText.Contains(marker, StringComparison.Ordinal))
             await Task.Delay(30, timeout.Token);
         Require(workspace.IsBusy, $"The long-running test finished before its Trace appeared. {workspace.Status}");
+        Require(workspace.Progress is { Total: 1, Completed: 0 } && waiting.Duration.Length == 0 &&
+            workspace.Progress.VisibleTiles.Single().Outcome == "Running",
+            "An active test was counted as finished.");
         workspace.Stop();
         await pending;
         Require(waiting.Outcome == "Stopped" && workspace.CanRun && workspace.ConsoleText.Contains(marker, StringComparison.Ordinal),
             $"The tool did not recover cleanly from cancellation. {workspace.Status}");
+        Require(workspace.Progress is { Total: 1, Completed: 0 } &&
+            workspace.Progress.VisibleTiles.Single().Outcome == "Stopped", "Cancellation should preserve the last reported progress.");
         Require(!workspace.CanExportResult && workspace.CanExportLog &&
             (await Export(xml: false)).Contains(marker, StringComparison.Ordinal), "Cancellation should preserve its partial log only.");
 
@@ -175,6 +231,8 @@ await session.Dispatch<int>(async () =>
         await workspace.DiscoverAsync();
         Require(lastLog == await Export(xml: false), "Discovering tests replaced the last run export.");
         var restored = new Workspace(settingsStore);
+        var restoredWindow = new MainWindow(restored, null);
+        restoredWindow.Show();
         try
         {
             Require(restored.AssemblyPath == lastPath && restored.RecentAssemblies.Count == args.Length,
@@ -183,7 +241,13 @@ await session.Dispatch<int>(async () =>
                 "Source path mapping was not restored.");
             restored.SelectedPreset = restored.Presets.Single(preset => preset.Name == "Workday");
             restored.ApplyPreset();
-            await restored.DiscoverAsync();
+            var recentPicker = restoredWindow.FindControl<ComboBox>("RecentAssemblyPicker") ??
+                throw new InvalidOperationException("Could not find the recent assembly picker.");
+            recentPicker.SelectedItem = lastPath;
+            while (restored.IsBusy)
+                await Task.Delay(25, timeout.Token);
+            Require(restored.LoadedAssemblyPath == lastPath && restored.CanRun,
+                $"Selecting a recent assembly did not load it automatically. {restored.Status}");
             Require(restored.MatchAll && restored.AdvancedRule.Length == 0 && FindCases(restored.TestTree).Count() == 2 &&
                 restored.Categories.Single(category => category.Name == "Network").Mode == 1 &&
                 restored.Categories.Single(category => category.Name == "Quarantined").Mode == 2,
@@ -198,7 +262,7 @@ await session.Dispatch<int>(async () =>
         }
         finally
         {
-            restored.Close();
+            restoredWindow.Close();
         }
     }
 }, timeout.Token).WaitAsync(timeout.Token);
@@ -207,6 +271,36 @@ Console.WriteLine("Desktop checks passed.");
 
 static IEnumerable<TestNode> FindCases(IEnumerable<TestNode> nodes) =>
     nodes.SelectMany(node => node.IsTest ? [node] : FindCases(node.Children));
+
+static void VerifyProgressPaging()
+{
+    var progress = new RunProgress();
+    var discovered = Enumerable.Range(1, 27).Select(index => new XElement("test-case",
+        new XAttribute("id", index), new XAttribute("name", $"Case {index}"), new XAttribute("fullname", "Same.Name"))).ToArray();
+    progress.Start(Enumerable.Repeat("Same.Name", discovered.Length));
+    progress.SetDiscoveredCases(discovered);
+    progress.TestFinished("Same.Name", Result(26, "Passed"), "5 ms");
+    Require(progress.VisibleTiles.Count == 7 && progress.Completed == 1 && progress.VisibleTiles[^1].Id == "27",
+        "Live progress did not follow results across pages.");
+    progress.MovePage(-2);
+    progress.TestFinished("Same.Name", Result(13, "Failed"), "9 ms");
+    progress.TestFinished("Same.Name", Result(13, "Failed"), "9 ms");
+    Require(progress.VisibleTiles.Count == 10 && progress.Completed == 2 && progress.VisibleTiles[0].Id == "1",
+        "Manual paging or repeated result handling changed the selected page or count.");
+    progress.MovePage(1);
+    Require(progress.VisibleTiles[3].Id == "14" && progress.VisibleTiles[3].Outcome == "Failed",
+        "A case with a duplicate full name lost its independent result.");
+    progress.FitWidth(360);
+    Require(progress.VisibleTiles.Count == 20 && progress.VisibleTiles.Any(tile => tile.Id == "14" && tile.Outcome == "Failed"),
+        "Widening the progress strip should reveal more tiles while keeping the current results visible.");
+
+    XElement Result(int index, string outcome)
+    {
+        var result = new XElement(discovered[index]);
+        result.SetAttributeValue("result", outcome);
+        return result;
+    }
+}
 
 static void Require(bool success, string message)
 {

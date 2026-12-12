@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 
@@ -14,10 +15,7 @@ internal sealed partial class MainWindow : Window
         InitializeComponent();
         DataContext = workspace;
         if (!string.IsNullOrWhiteSpace(assembly))
-        {
-            workspace.AssemblyPath = assembly;
-            Opened += async (_, _) => await workspace.DiscoverAsync();
-        }
+            Opened += async (_, _) => await OpenAssemblyAsync(assembly);
         Closed += (_, _) => workspace.Close();
     }
 
@@ -30,25 +28,24 @@ internal sealed partial class MainWindow : Window
             FileTypeFilter = [new FilePickerFileType("Managed assembly") { Patterns = ["*.dll", "*.exe"] }]
         });
         if (files.FirstOrDefault()?.TryGetLocalPath() is { } path)
-        {
-            workspace.AssemblyPath = path;
-            await workspace.DiscoverAsync();
-        }
+            await OpenAssemblyAsync(path);
     }
-
-    private async void Discover(object? sender, RoutedEventArgs e) => await workspace.DiscoverAsync();
 
     private async void OpenRecent(object? sender, SelectionChangedEventArgs e)
     {
         if (sender is ComboBox picker && e.AddedItems.OfType<string>().FirstOrDefault() is { } path)
         {
             picker.SelectedIndex = -1;
-            if (workspace.CanEdit)
-            {
-                workspace.AssemblyPath = path;
-                await workspace.DiscoverAsync();
-            }
+            await OpenAssemblyAsync(path);
         }
+    }
+
+    private Task OpenAssemblyAsync(string path)
+    {
+        if (!workspace.CanEdit)
+            return Task.CompletedTask;
+        workspace.AssemblyPath = path;
+        return workspace.DiscoverAsync();
     }
 
     private void ClearCategoryFilters(object? sender, RoutedEventArgs e) => workspace.ClearCategoryFilters();
@@ -58,6 +55,20 @@ internal sealed partial class MainWindow : Window
     private async void RunMatches(object? sender, RoutedEventArgs e) => await workspace.RunMatchedAsync();
     private async void RerunFailed(object? sender, RoutedEventArgs e) => await workspace.RerunFailedAsync();
     private void Stop(object? sender, RoutedEventArgs e) => workspace.Stop();
+    private void PreviousProgressPage(object? sender, RoutedEventArgs e) => workspace.Progress.MovePage(-1);
+    private void NextProgressPage(object? sender, RoutedEventArgs e) => workspace.Progress.MovePage(1);
+    private void ProgressPointerEntered(object? sender, PointerEventArgs e) => workspace.Progress.IsPointerOver = true;
+    private void ProgressPointerExited(object? sender, PointerEventArgs e) => workspace.Progress.IsPointerOver = false;
+    private void ProgressViewportResized(object? sender, SizeChangedEventArgs e) => workspace.Progress.FitWidth(e.NewSize.Width);
+
+    private void OpenProgressTile(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: RunTile tile })
+        {
+            workspace.SelectRunTile(tile);
+            DetailsTabs.SelectedIndex = 0;
+        }
+    }
     private void ApplySourceMapping(object? sender, RoutedEventArgs e) => workspace.ApplySourceMapping();
 
     private async void ExportResult(object? sender, RoutedEventArgs e) => await ExportAsync(xml: true);

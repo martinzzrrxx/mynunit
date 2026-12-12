@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -33,6 +34,7 @@ internal sealed class Workspace : Bindable
     private bool matchAll;
     private string advancedRule = "";
     private TestNode? selectedNode;
+    private RunTile? selectedRunTile;
     private string status = "Open a test assembly to discover its tests.";
     private string filterError = "";
     private string consoleText = "";
@@ -54,7 +56,11 @@ internal sealed class Workspace : Bindable
             Status = $"Could not read settings. {exception.Message}";
         }
         refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
-        refreshTimer.Tick += (_, _) => RefreshLog();
+        refreshTimer.Tick += (_, _) =>
+        {
+            RefreshLog();
+            Progress.Tick();
+        };
         refreshTimer.Start();
     }
 
@@ -67,6 +73,8 @@ internal sealed class Workspace : Bindable
                 RefreshControls();
         }
     }
+    public string LoadedAssemblyName => Path.GetFileName(loadedAssembly) ?? "";
+    public string? LoadedAssemblyPath => loadedAssembly;
     public string Search { get => search; set { if (Set(ref search, value)) ApplyFilter(); } }
     public bool MatchAll { get => matchAll; set { if (Set(ref matchAll, value)) ApplyFilter(); } }
     public string AdvancedRule { get => advancedRule; set { if (Set(ref advancedRule, value)) ApplyFilter(); } }
@@ -111,6 +119,7 @@ internal sealed class Workspace : Bindable
     public bool CanExportResult => !IsBusy && lastRun?.HasResult == true;
     public bool CanExportLog => !IsBusy && lastRun?.HasLog == true;
     public string ExportFileStem => lastRun?.FileStem ?? "MyNUnit";
+    public RunProgress Progress { get; } = new();
 
     public TestNode? SelectedNode
     {
@@ -119,38 +128,60 @@ internal sealed class Workspace : Bindable
         {
             if (!Set(ref selectedNode, value))
                 return;
-            Notify(nameof(SelectedTitle));
-            Notify(nameof(HasSelectedTest));
-            Notify(nameof(SelectedDetail));
-            UpdateSource();
+            selectedRunTile = null;
+            RefreshSelectedDetails();
         }
     }
 
-    public string SelectedTitle => SelectedNode?.Case?.Name ?? "";
-    public bool HasSelectedTest => SelectedNode?.IsTest == true;
+    public string SelectedTitle => selectedRunTile?.Name ?? SelectedNode?.Case?.Name ?? "";
+    public bool HasSelectedTest => selectedRunTile is not null || SelectedNode?.IsTest == true;
+
+    public void SelectRunTile(RunTile tile)
+    {
+        Progress.PauseFollowing();
+        SelectedNode = null;
+        selectedRunTile = tile;
+        RefreshSelectedDetails();
+    }
+
+    private void RefreshSelectedDetails()
+    {
+        Notify(nameof(SelectedTitle));
+        Notify(nameof(HasSelectedTest));
+        Notify(nameof(SelectedDetail));
+        UpdateSource();
+    }
 
     public string SelectedDetail
     {
         get
         {
-            if (SelectedNode?.Case is not { } test)
+            var tile = selectedRunTile;
+            var test = tile is null ? SelectedNode?.Case : catalog.FirstOrDefault(test => test.FullName == tile.FullName);
+            var fullName = tile?.FullName ?? test?.FullName;
+            if (fullName is null)
                 return "Select a test case to view its categories, outcome and output.";
 
-            var text = new StringBuilder(test.FullName);
-            if (test.Categories.Count > 0)
+            var text = new StringBuilder(fullName);
+            if (test is not null && test.Categories.Count > 0)
                 text.AppendLine().Append("Categories: ").AppendJoin(", ", test.Categories.Order());
-            if (!results.TryGetValue(test.FullName, out var result))
+            var result = tile is null ? results.GetValueOrDefault(fullName) : tile.Result;
+            if (result is null)
             {
-                if (startedTests.TryGetValue(test.FullName, out var runningId) && testOutput.TryGetValue(runningId, out var liveOutput))
+                var runningId = tile is null ? startedTests.GetValueOrDefault(fullName) : tile.Id;
+                if (tile is not null)
+                    Append(tile.Outcome);
+                if (runningId is not null && testOutput.TryGetValue(runningId, out var liveOutput))
                     Append(liveOutput.ToString());
-                else
+                else if (tile is null)
                     Append("No result in this run.");
                 return text.ToString();
             }
 
             text.AppendLine().AppendLine().Append((string?)result.Attribute("result"));
-            if (result.Attribute("duration") is { } elapsed)
-                text.Append(" · ").Append(elapsed.Value).Append(" s");
+            var duration = FormatTestDuration(result);
+            if (duration.Length > 0)
+                text.Append(" · ").Append(duration);
             if ((string?)result.Attribute("id") is { } resultId && failureCodes.TryGetValue(resultId, out var error))
                 Append($"{error.ExceptionType}{Environment.NewLine}Error code: {error.Code} · HRESULT 0x{error.HResult:X8}");
             var message = result.Element("failure")?.Element("message")?.Value ?? result.Element("reason")?.Element("message")?.Value;
@@ -204,9 +235,13 @@ internal sealed class Workspace : Bindable
             testOutput.Clear();
             startedTests.Clear();
             failureCodes.Clear();
-            UpdateSource();
+            Progress.Clear();
+            selectedRunTile = null;
+            RefreshSelectedDetails();
         }
         loadedAssembly = path;
+        Notify(nameof(LoadedAssemblyName));
+        Notify(nameof(LoadedAssemblyPath));
         AssemblyPath = path;
         catalog = newCatalog;
         checkedTests.IntersectWith(catalog.Select(test => test.FullName));
@@ -388,32 +423,48 @@ internal sealed class Workspace : Bindable
         lastRun?.Dispose();
         var artifacts = new RunArtifacts(loadedAssembly, names.Length);
         lastRun = artifacts;
+        selectedRunTile = null;
+        Progress.Start(names);
         results.Clear();
         testOutput.Clear();
         startedTests.Clear();
         failureCodes.Clear();
-        UpdateSource();
         foreach (var node in visibleTests.Values)
+        {
             node.Outcome = "";
-        Notify(nameof(SelectedDetail));
+            node.Duration = "";
+        }
+        RefreshSelectedDetails();
         var suiteFailed = false;
         var completed = await ExecuteAsync(loadedAssembly, names, entry =>
         {
-            if (entry is { Kind: "nunit-event", Xml: { } eventXml })
+            if (entry is { Kind: "discovery", Xml: { } discovery })
+            {
+                Progress.SetDiscoveredCases(XElement.Parse(discovery).Descendants("test-case"));
+                if (selectedRunTile is { } selected)
+                {
+                    selectedRunTile = Progress.FindCase(selected.FullName);
+                    RefreshSelectedDetails();
+                }
+            }
+            else if (entry is { Kind: "nunit-event", Xml: { } eventXml })
             {
                 var node = XElement.Parse(eventXml);
-                if (node.Name == "start-test" && (string?)node.Attribute("fullname") is { } started &&
-                    (string?)node.Attribute("id") is { } id)
+                if (node.Name == "start-test" && (string?)node.Attribute("fullname") is { } started)
                 {
-                    startedTests[started] = id;
+                    Progress.TestStarted(started, node);
+                    if ((string?)node.Attribute("id") is { } id)
+                        startedTests[started] = id;
                     if (visibleTests.TryGetValue(started, out var row))
                         row.Outcome = "Running";
+                    if (selectedRunTile?.FullName == started)
+                        Notify(nameof(SelectedDetail));
                 }
                 else if (node.Name == "test-case" && (string?)node.Attribute("fullname") is { } name)
                 {
                     RecordResult(name, node);
                     Notify(nameof(SelectedDetail));
-                    if (SelectedNode?.Case?.FullName == name)
+                    if (SelectedNode?.Case?.FullName == name || selectedRunTile?.FullName == name)
                         UpdateSource();
                 }
                 else if (node.Name == "test-output")
@@ -456,8 +507,11 @@ internal sealed class Workspace : Bindable
                 UpdateSource();
             }
         });
+        var unfinishedOutcome = Status.StartsWith("Stopped", StringComparison.Ordinal) ? "Stopped" : "Interrupted";
+        Progress.Finish(unfinishedOutcome);
         foreach (var node in visibleTests.Values.Where(node => node.Outcome == "Running"))
-            node.Outcome = Status.StartsWith("Stopped", StringComparison.Ordinal) ? "Stopped" : "Interrupted";
+            node.Outcome = unfinishedOutcome;
+        Notify(nameof(SelectedDetail));
         if (completed)
         {
             var failed = results.Values.Count(IsFailed);
@@ -472,9 +526,11 @@ internal sealed class Workspace : Bindable
 
     private void RecordResult(string name, XElement node)
     {
+        var duration = FormatTestDuration(node);
         if (!results.ContainsKey(name))
         {
-            AppendLog($"{node.Attribute("result")?.Value}  {name}{Environment.NewLine}");
+            var elapsed = duration.Length > 0 ? $" · {duration}" : "";
+            AppendLog($"{node.Attribute("result")?.Value}  {name}{elapsed}{Environment.NewLine}");
             if (node.Element("output") is { } output)
                 AppendLog(output.Value);
             if (node.Element("failure")?.Element("message") is { } message)
@@ -484,7 +540,22 @@ internal sealed class Workspace : Bindable
         }
         results[name] = node;
         if (visibleTests.TryGetValue(name, out var row))
+        {
             row.Outcome = (string?)node.Attribute("result") ?? "";
+            row.Duration = duration;
+        }
+        Progress.TestFinished(name, node, duration);
+    }
+
+    private static string FormatTestDuration(XElement result)
+    {
+        if (!double.TryParse((string?)result.Attribute("duration"), NumberStyles.Float, CultureInfo.InvariantCulture,
+                out var seconds) || !double.IsFinite(seconds) || seconds < 0)
+            return "";
+        if (seconds >= 1)
+            return $"{seconds:0.00} s";
+        var milliseconds = seconds * 1000;
+        return milliseconds is > 0 and < 0.01 ? $"<{0.01:0.00} ms" : $"{milliseconds:0.##} ms";
     }
 
     private async Task<bool> ExecuteAsync(string assembly, string[]? names, Action<RunnerEvent> onEvent)
@@ -592,7 +663,10 @@ internal sealed class Workspace : Bindable
                 RefreshControls();
             });
             if (results.TryGetValue(test.FullName, out var result))
+            {
                 leaf.Outcome = (string?)result.Attribute("result") ?? "";
+                leaf.Duration = FormatTestDuration(result);
+            }
             visibleTests[test.FullName] = leaf;
             siblings.Add(leaf);
         }
@@ -613,9 +687,9 @@ internal sealed class Workspace : Bindable
 
     private void UpdateSource()
     {
-        var stack = SelectedNode?.Case is { } test && results.TryGetValue(test.FullName, out var result)
-            ? FailureStack(result) : null;
-        Source.SetStack(stack);
+        var result = selectedRunTile is { } tile ? tile.Result :
+            SelectedNode?.Case is { } test ? results.GetValueOrDefault(test.FullName) : null;
+        Source.SetStack(result is null ? null : FailureStack(result));
     }
 
     private static XElement? FixtureFailure(XElement test) => IsFailed(test)
@@ -673,11 +747,13 @@ internal sealed class TestNode(string name, TestCase? test = null, bool selected
     private bool isChecked = selected;
     private bool isExpanded;
     private string outcome = "";
+    private string duration = "";
     public string Name { get; } = name;
     public TestCase? Case { get; } = test;
     public bool IsTest => Case is not null;
     public bool IsExpanded { get => isExpanded; set => Set(ref isExpanded, value); }
     public string Outcome { get => outcome; set => Set(ref outcome, value); }
+    public string Duration { get => duration; set => Set(ref duration, value); }
     public List<TestNode> Children { get; } = [];
     public bool IsChecked
     {
