@@ -124,6 +124,15 @@ internal sealed partial class MainWindow : Window
 
     private async void RerunFailed(object? sender, RoutedEventArgs e) => await workspace.RerunFailedAsync();
 
+    private void ToggleTestGroup(object? sender, TappedEventArgs e)
+    {
+        if (sender is Control { DataContext: TestNode { IsTest: false } group })
+        {
+            group.IsExpanded = !group.IsExpanded;
+            e.Handled = true;
+        }
+    }
+
     private void OpenTestMenu(object? sender, ContextRequestedEventArgs e)
     {
         var atPointer = e.TryGetPosition(Tests, out _);

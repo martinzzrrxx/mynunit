@@ -707,6 +707,7 @@ internal sealed class Workspace : Bindable
     {
         Notify(nameof(HasAdvancedRule));
         FilterError = "";
+        var query = Search.Trim();
         try
         {
             var include = CategoryNames(1);
@@ -715,7 +716,6 @@ internal sealed class Workspace : Bindable
                 ? new Func<TestCase, bool>(test => !exclude.Any(test.Categories.Contains) &&
                     (include.Length == 0 || (MatchAll ? include.All(test.Categories.Contains) : include.Any(test.Categories.Contains))))
                 : new CategoryExpression(AdvancedRule).Parse();
-            var query = Search.Trim();
             matches = catalog.Where(test => test.FullName.Contains(query, StringComparison.OrdinalIgnoreCase) && filter(test))
                 .ToArray();
         }
@@ -727,6 +727,7 @@ internal sealed class Workspace : Bindable
 
         var roots = new List<TestNode>();
         var groups = new Dictionary<string, TestNode>(StringComparer.Ordinal);
+        var revealMatches = query.Length > 0 && matches.Length <= 150;
         visibleTests.Clear();
         foreach (var test in matches)
         {
@@ -735,7 +736,7 @@ internal sealed class Workspace : Bindable
             {
                 if (!groups.TryGetValue(group.Path, out var node))
                 {
-                    node = new TestNode(group.Name) { IsExpanded = matches.Length <= 150 };
+                    node = new TestNode(group.Name) { IsExpanded = siblings == roots || revealMatches };
                     siblings.Add(node);
                     groups.Add(group.Path, node);
                 }

@@ -3,6 +3,8 @@
              x:Class="MyNUnit.Desktop.App">
     <Application.Resources>
         <ResourceDictionary>
+            <CornerRadius x:Key="ControlCornerRadius">2</CornerRadius>
+            <CornerRadius x:Key="OverlayCornerRadius">3</CornerRadius>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="WorkspaceBackground" Color="#F0F4F7" />

@@ -113,6 +113,19 @@ await session.Dispatch<int>(async () =>
             "The advanced rule should retain only the two parameterized cases.");
 
         var selected = cases.Single(test => test.Name == $"{passing}(1)");
+        var root = workspace.TestTree.Single(node => FindCases([node]).Contains(selected));
+        Require(root.IsExpanded && root.Children.Any(child => !child.IsTest) &&
+            root.Children.All(child => !child.IsExpanded), "Only the first tree level should expand by default.");
+        ClickGroup(root);
+        Require(!root.IsExpanded, "Clicking an expanded group did not collapse it.");
+        ClickGroup(root, 20);
+        Require(root.IsExpanded, "Clicking a collapsed group did not expand it.");
+        for (var branch = root; !branch.Children.Contains(selected);)
+        {
+            branch = branch.Children.Single(child => FindCases([child]).Contains(selected));
+            ClickGroup(branch);
+            Require(branch.IsExpanded, "Clicking a nested group did not expand it.");
+        }
         selected.IsChecked = true;
         workspace.SelectedNode = cases.Single(test => test != selected);
         await RunFromTree(selected, "Run this test");
@@ -257,11 +270,7 @@ await session.Dispatch<int>(async () =>
 
         async Task RunFromTree(TestNode node, string action)
         {
-            Dispatcher.UIThread.RunJobs();
-            var row = (TreeViewItem)tree.TreeContainerFromItem(node)!;
-            var label = row.GetVisualDescendants().OfType<TextBlock>()
-                .First(control => ReferenceEquals(control.DataContext, node) && control.Text == node.Name);
-            var point = label.TranslatePoint(new Point(3, label.Bounds.Height / 2), window)!.Value;
+            var point = TreeLabelPoint(node, 3);
             window.MouseDown(point, MouseButton.Right);
             window.MouseUp(point, MouseButton.Right);
             Dispatcher.UIThread.RunJobs();
@@ -272,6 +281,23 @@ await session.Dispatch<int>(async () =>
             window.MouseDown(menuPoint, MouseButton.Left);
             window.MouseUp(menuPoint, MouseButton.Left);
             await WaitForRun();
+        }
+
+        void ClickGroup(TestNode group, double offset = 3)
+        {
+            var point = TreeLabelPoint(group, offset);
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Point TreeLabelPoint(TestNode node, double offset)
+        {
+            Dispatcher.UIThread.RunJobs();
+            var row = (TreeViewItem)tree.TreeContainerFromItem(node)!;
+            var label = row.GetVisualDescendants().OfType<TextBlock>()
+                .First(control => ReferenceEquals(control.DataContext, node) && control.Text == node.Name);
+            return label.TranslatePoint(new Point(offset, label.Bounds.Height / 2), window)!.Value;
         }
 
         async Task WaitForRun()

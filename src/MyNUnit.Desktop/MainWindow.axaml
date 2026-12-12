@@ -12,8 +12,7 @@
     <Grid RowDefinitions="Auto,*,Auto">
         <Border Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,0,0,1" Padding="12,7">
             <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
-                <Button Content="Browse…" Click="Browse" IsEnabled="{Binding CanEdit}" />
-                <ComboBox x:Name="RecentAssemblyPicker" Grid.Column="1" Width="108" PlaceholderText="Recent files"
+                <ComboBox x:Name="RecentAssemblyPicker" Width="108" PlaceholderText="Recent files"
                           ItemsSource="{Binding RecentAssemblies}"
                           IsEnabled="{Binding CanEdit}" SelectionChanged="OpenRecent">
                     <ComboBox.ItemTemplate>
@@ -22,6 +21,7 @@
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
+                <Button Grid.Column="1" Content="Browse…" Click="Browse" IsEnabled="{Binding CanEdit}" />
                 <Grid Grid.Column="2" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="5"
                       IsVisible="{Binding Progress.IsVisible}" VerticalAlignment="Center" Margin="10,0,6,0">
                     <Button Content="‹" Width="20" MinWidth="0" Padding="0" HorizontalContentAlignment="Center"
@@ -42,7 +42,7 @@
                                     <ToolTip.Tip>
                                         <TextBlock Text="{Binding Summary}" MaxWidth="350" TextWrapping="Wrap" />
                                     </ToolTip.Tip>
-                                    <Border Height="18" CornerRadius="2" Background="{Binding Fill}" />
+                                    <Border Height="18" CornerRadius="1" Background="{Binding Fill}" />
                                 </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -75,19 +75,19 @@
                 </StackPanel>
             </Grid>
         </Border>
-        <Grid x:Name="WorkspacePanels" Grid.Row="1" Margin="8" ColumnSpacing="4">
+        <Grid x:Name="WorkspacePanels" Grid.Row="1" Margin="8,0,0,0" ColumnSpacing="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="42*" MinWidth="345" />
                 <ColumnDefinition Width="4" />
                 <ColumnDefinition Width="58*" MinWidth="340" />
             </Grid.ColumnDefinitions>
-            <Grid x:Name="ExplorerPanels" RowSpacing="4">
+            <Grid x:Name="ExplorerPanels" Margin="0,8" RowSpacing="4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="3*" MinHeight="135" />
                     <RowDefinition Height="4" />
                     <RowDefinition Height="2*" MinHeight="124" />
                 </Grid.RowDefinitions>
-                <Border Background="{DynamicResource PanelBackground}" CornerRadius="5" Padding="8">
+                <Border Background="{DynamicResource PanelBackground}" CornerRadius="2" Padding="8">
                     <Grid RowDefinitions="Auto,Auto,*" RowSpacing="5">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                             <TextBlock Classes="section" Text="Test explorer" />
@@ -107,7 +107,7 @@
                             </TreeView.Styles>
                             <TreeView.ItemTemplate>
                                 <TreeDataTemplate x:DataType="local:TestNode" ItemsSource="{Binding Children}">
-                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" Background="Transparent" Tapped="ToggleTestGroup">
                                         <CheckBox Classes="cell" IsVisible="{Binding IsTest}" IsChecked="{Binding IsChecked, Mode=TwoWay}"
                                                   AutomationProperties.Name="{Binding Name}" Margin="0,0,3,0" />
                                         <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center"
@@ -125,7 +125,7 @@
                     </Grid>
                 </Border>
                 <GridSplitter x:Name="ExplorerSplitter" Grid.Row="1" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" Background="{DynamicResource PanelDivider}" />
-                <Border Grid.Row="2" Background="{DynamicResource PanelBackground}" CornerRadius="5" Padding="8">
+                <Border Grid.Row="2" Background="{DynamicResource PanelBackground}" CornerRadius="2" Padding="8">
                     <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="3" IsEnabled="{Binding CanEdit}">
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBlock Classes="section" Text="Category filters" VerticalAlignment="Center" />
@@ -200,10 +200,11 @@
                 </Border>
             </Grid>
             <GridSplitter x:Name="WorkspaceSplitter" Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Background="{DynamicResource PanelDivider}" />
-            <Border Grid.Column="2" Background="{DynamicResource PanelBackground}" CornerRadius="5" Padding="8">
-                <TabControl x:Name="DetailsTabs">
+            <Border Grid.Column="2" Background="{DynamicResource PanelBackground}">
+                <TabControl x:Name="DetailsTabs" Padding="0"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
                     <TabItem Header="Test details">
-                        <Grid x:Name="DetailPanels" RowSpacing="5" Margin="0,5,0,0">
+                        <Grid x:Name="DetailPanels" RowSpacing="2">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" MinHeight="84" />
@@ -213,9 +214,9 @@
                             <TextBlock Classes="section" Text="{Binding SelectedTitle}" TextTrimming="CharacterEllipsis"
                                        IsVisible="{Binding HasSelectedTest}" />
                             <TextBox x:Name="FailureDetails" Grid.Row="1" Text="{Binding SelectedDetail, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
-                                     TextWrapping="Wrap" FontFamily="monospace" />
+                                     TextWrapping="Wrap" FontFamily="monospace" Padding="4,2" />
                             <GridSplitter x:Name="DetailSplitter" Grid.Row="2" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" Background="{DynamicResource PanelDivider}" />
-                            <Grid Grid.Row="3" RowDefinitions="Auto,Auto,*" RowSpacing="4">
+                            <Grid Grid.Row="3" RowDefinitions="Auto,Auto,*" RowSpacing="2">
                                 <Grid x:Name="SourceToolbar" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
                                     <ComboBox ItemsSource="{Binding Source.Frames}" SelectedItem="{Binding Source.SelectedFrame, Mode=TwoWay}"
                                               PlaceholderText="Stack frame" HorizontalAlignment="Stretch">
@@ -240,7 +241,7 @@
                                 </Grid>
                                 <TextBlock Grid.Row="1" Classes="muted" Text="{Binding Source.Message}" TextTrimming="CharacterEllipsis"
                                            ToolTip.Tip="{Binding Source.Message}" />
-                                <Border x:Name="SourceViewport" Grid.Row="2" Background="{DynamicResource SourceBackground}" CornerRadius="4">
+                                <Border x:Name="SourceViewport" Grid.Row="2" Background="{DynamicResource SourceBackground}" CornerRadius="2">
                                     <ScrollViewer HorizontalScrollBarVisibility="Auto">
                                         <ItemsControl ItemsSource="{Binding Source.Lines}">
                                             <ItemsControl.ItemTemplate>
@@ -266,13 +267,13 @@
                         </Grid>
                     </TabItem>
                     <TabItem Header="Run output">
-                        <Grid RowDefinitions="Auto,*" RowSpacing="5" Margin="0,5,0,0">
+                        <Grid RowDefinitions="Auto,*" RowSpacing="2">
                             <StackPanel Orientation="Horizontal" Spacing="5">
                                 <Button x:Name="ExportResultButton" Content="Export result XML…" Click="ExportResult" IsEnabled="{Binding CanExportResult}" />
                                 <Button x:Name="ExportLogButton" Content="Export run log…" Click="ExportLog" IsEnabled="{Binding CanExportLog}" />
                             </StackPanel>
                             <TextBox Grid.Row="1" Text="{Binding ConsoleText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
-                                     TextWrapping="Wrap" FontFamily="monospace" />
+                                     TextWrapping="Wrap" FontFamily="monospace" Padding="4,2" />
                         </Grid>
                     </TabItem>
                 </TabControl>
