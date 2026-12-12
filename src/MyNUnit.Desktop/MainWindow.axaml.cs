@@ -18,7 +18,7 @@ internal sealed partial class MainWindow : Window
             workspace.AssemblyPath = assembly;
             Opened += async (_, _) => await workspace.DiscoverAsync();
         }
-        Closed += (_, _) => workspace.Stop();
+        Closed += (_, _) => workspace.Close();
     }
 
     private async void Browse(object? sender, RoutedEventArgs e)

@@ -15,6 +15,7 @@ internal sealed class Workspace : Bindable
     private readonly Dictionary<string, string> startedTests = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TestNode> visibleTests = new(StringComparer.Ordinal);
     private readonly StringBuilder runLog = new();
+    private readonly DispatcherTimer refreshTimer;
     private TestCase[] catalog = [];
     private TestCase[] matches = [];
     private string? loadedAssembly;
@@ -30,9 +31,9 @@ internal sealed class Workspace : Bindable
 
     public Workspace()
     {
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
-        timer.Tick += (_, _) => RefreshLog();
-        timer.Start();
+        refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        refreshTimer.Tick += (_, _) => RefreshLog();
+        refreshTimer.Start();
     }
 
     public string AssemblyPath
@@ -197,6 +198,12 @@ internal sealed class Workspace : Bindable
     public Task RerunFailedAsync() => RunAsync(results.Where(pair => IsFailed(pair.Value)).Select(pair => pair.Key).ToArray());
 
     public void Stop() => operation?.Cancel();
+
+    public void Close()
+    {
+        refreshTimer.Stop();
+        Stop();
+    }
 
     private string[] SelectedCases() => matches.Where(test => checkedTests.Contains(test.FullName))
         .Select(test => test.FullName).ToArray();

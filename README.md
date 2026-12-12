@@ -52,3 +52,9 @@ dotnet publish src/MyNUnit.Desktop -c Release -r osx-arm64 --no-self-contained -
 ```
 
 两个发布目录均需要 .NET 10 运行时来启动 GUI，测试进程使用测试产物所需的运行时。在 Windows 发布目录中打开 `MyNUnit.Desktop.exe`。在 macOS 发布目录中，从终端执行 `dotnet MyNUnit.Desktop.dll`。
+
+## 自动验收
+
+[GitHub Actions 工作流](.github/workflows/verify.yml)在 Windows x64 和 macOS Apple Silicon 的运行器上发布应用，并使用发布目录中的 Runner 执行项目自带的样例测试。Windows 额外验证 NUnit 2 后端。无窗口桌面检查会加载实际 Avalonia 界面，验证发现、筛选、运行、日志和失败详情。成功的作业会上传对应平台的构建产物。
+
+本地复现桌面检查时，先构建样例程序集和 `tests/MyNUnit.DesktopSmoke`，再执行 `pwsh -File tests/Verify-Desktop.ps1 -PublishDirectory artifacts/release-win-x64`。在 Mac 上使用 `artifacts/release-osx-arm64`，只需构建现代 .NET 样例。

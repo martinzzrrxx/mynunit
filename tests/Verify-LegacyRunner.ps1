@@ -1,8 +1,11 @@
+param([string]$RunnerPath)
+
 $ErrorActionPreference = 'Stop'
 
 if (!$IsWindows) { throw 'The legacy Runner check requires Windows.' }
 $repo = Split-Path -Parent $PSScriptRoot
-$runner = Join-Path $repo 'src/MyNUnit.LegacyRunner/bin/Debug/net48/MyNUnit.LegacyRunner.exe'
+$runner = if ($RunnerPath) { (Resolve-Path -LiteralPath $RunnerPath).Path }
+    else { Join-Path $repo 'src/MyNUnit.LegacyRunner/bin/Debug/net48/MyNUnit.LegacyRunner.exe' }
 $sample = Join-Path $repo 'tests/MyNUnit.LegacySampleTests/bin/Debug/net48/MyNUnit.LegacySampleTests.dll'
 $outputDir = Join-Path $repo ('artifacts/verify-legacy-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $outputDir | Out-Null

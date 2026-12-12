@@ -8,6 +8,7 @@
     <IncludeLegacyRunner Condition="($([MSBuild]::IsOSPlatform('Windows')) And '$(RuntimeIdentifier)' == '') Or $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win-'))">true</IncludeLegacyRunner>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="MyNUnit.DesktopSmoke" />
     <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
     <ProjectReference Include="../MyNUnit.Runner/MyNUnit.Runner.csproj" ReferenceOutputAssembly="false"

@@ -1,7 +1,10 @@
+param([string]$RunnerPath)
+
 $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path -Parent $PSScriptRoot
-$runner = Join-Path $repo 'src/MyNUnit.Runner/bin/Debug/net6.0/MyNUnit.Runner.dll'
+$runner = if ($RunnerPath) { (Resolve-Path -LiteralPath $RunnerPath).Path }
+    else { Join-Path $repo 'src/MyNUnit.Runner/bin/Debug/net6.0/MyNUnit.Runner.dll' }
 $sample = Join-Path $repo 'tests/MyNUnit.SampleTests/bin/Debug/net6.0/MyNUnit.SampleTests.dll'
 $outputDir = Join-Path $repo ('artifacts/verify-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $outputDir | Out-Null

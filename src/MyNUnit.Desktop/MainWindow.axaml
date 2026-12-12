@@ -53,7 +53,7 @@
                     <TextBox Grid.Row="1" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}"
                              PlaceholderText="Search by test name" IsEnabled="{Binding CanEdit}" />
                     <TextBlock Grid.Row="2" Classes="muted" Text="{Binding Counts}" />
-                    <TreeView Grid.Row="3" ItemsSource="{Binding TestTree}" SelectedItem="{Binding SelectedNode, Mode=TwoWay}">
+                    <TreeView x:Name="Tests" Grid.Row="3" ItemsSource="{Binding TestTree}" SelectedItem="{Binding SelectedNode, Mode=TwoWay}">
                         <TreeView.Styles>
                             <Style Selector="TreeViewItem" x:DataType="local:TestNode">
                                 <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
@@ -79,7 +79,7 @@
                     <TabItem Header="Test details">
                         <Grid RowDefinitions="Auto,*,5,Auto,*,Auto" RowSpacing="7" Margin="0,8,0,0">
                             <TextBlock Classes="section" Text="{Binding SelectedTitle}" TextTrimming="CharacterEllipsis" />
-                            <TextBox Grid.Row="1" Text="{Binding SelectedDetail, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+                            <TextBox x:Name="FailureDetails" Grid.Row="1" Text="{Binding SelectedDetail, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
                                      TextWrapping="Wrap" FontFamily="monospace" />
                             <GridSplitter Grid.Row="2" ResizeDirection="Rows" Background="#2A3948" />
                             <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8">
