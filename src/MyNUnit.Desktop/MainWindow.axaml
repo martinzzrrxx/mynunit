@@ -1,0 +1,106 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:MyNUnit.Desktop"
+        x:Class="MyNUnit.Desktop.MainWindow"
+        x:DataType="local:Workspace"
+        Title="MyNUnit" Width="1250" Height="800" MinWidth="880" MinHeight="560"
+        Background="#121922">
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border Background="#182330" BorderBrush="#2A3948" BorderThickness="0,0,0,1" Padding="24,16">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
+                <TextBlock Text="MyNUnit" FontSize="21" FontWeight="Bold" Margin="0,0,12,0" VerticalAlignment="Center" />
+                <TextBox Grid.Column="1" Text="{Binding AssemblyPath}" PlaceholderText="Path to an NUnit test DLL"
+                         IsEnabled="{Binding CanEdit}" />
+                <Button Grid.Column="2" Content="Browse…" Click="Browse" IsEnabled="{Binding CanEdit}" />
+                <Button Grid.Column="3" Content="Discover" Click="Discover" IsEnabled="{Binding CanEdit}" />
+            </Grid>
+        </Border>
+        <Grid Grid.Row="1" ColumnDefinitions="236,*,5,420" Margin="16" ColumnSpacing="8">
+            <Border Background="#192431" CornerRadius="8" Padding="14">
+                <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto" RowSpacing="9" IsEnabled="{Binding CanEdit}">
+                    <TextBlock Classes="section" Text="Category filters" />
+                    <CheckBox Grid.Row="1" Content="Match all included categories" IsChecked="{Binding MatchAll}" />
+                    <TextBlock Grid.Row="2" Classes="muted" Text="Set each category to Include or Exclude." TextWrapping="Wrap" />
+                    <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding Categories}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="local:CategoryChoice">
+                                    <Grid ColumnDefinitions="*,84" Margin="0,2">
+                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                   ToolTip.Tip="{Binding Name}" Margin="0,0,4,0" />
+                                        <ComboBox Grid.Column="1" SelectedIndex="{Binding Mode, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                                            <ComboBoxItem Content="Any" />
+                                            <ComboBoxItem Content="Include" />
+                                            <ComboBoxItem Content="Exclude" />
+                                        </ComboBox>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <TextBlock Grid.Row="4" Classes="section" Text="Advanced rule" />
+                    <TextBox Grid.Row="5" Text="{Binding AdvancedRule, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
+                             TextWrapping="Wrap" MinHeight="68" PlaceholderText="cat == Smoke &amp;&amp; cat != Slow" />
+                    <StackPanel Grid.Row="6" Spacing="4">
+                        <TextBlock Classes="muted" Text="An advanced rule overrides the category choices above." TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding FilterError}" Foreground="#FFA89F" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <Border Grid.Column="1" Background="#192431" CornerRadius="8" Padding="14">
+                <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8">
+                    <TextBlock Classes="section" Text="Test explorer" />
+                    <TextBox Grid.Row="1" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}"
+                             PlaceholderText="Search by test name" IsEnabled="{Binding CanEdit}" />
+                    <TextBlock Grid.Row="2" Classes="muted" Text="{Binding Counts}" />
+                    <TreeView Grid.Row="3" ItemsSource="{Binding TestTree}" SelectedItem="{Binding SelectedNode, Mode=TwoWay}">
+                        <TreeView.Styles>
+                            <Style Selector="TreeViewItem" x:DataType="local:TestNode">
+                                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                            </Style>
+                        </TreeView.Styles>
+                        <TreeView.ItemTemplate>
+                            <TreeDataTemplate x:DataType="local:TestNode" ItemsSource="{Binding Children}">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <CheckBox IsVisible="{Binding IsTest}" IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                              AutomationProperties.Name="{Binding Name}" />
+                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                                    <TextBlock Classes="muted" Text="{Binding Outcome}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                </StackPanel>
+                            </TreeDataTemplate>
+                        </TreeView.ItemTemplate>
+                    </TreeView>
+                </Grid>
+            </Border>
+            <GridSplitter Grid.Column="2" ResizeDirection="Columns" Background="#2A3948" />
+            <Border Grid.Column="3" Background="#192431" CornerRadius="8" Padding="14">
+                <TabControl>
+                    <TabItem Header="Test details">
+                        <Grid RowDefinitions="Auto,*" RowSpacing="8" Margin="0,8,0,0">
+                            <TextBlock Classes="section" Text="{Binding SelectedTitle}" TextTrimming="CharacterEllipsis" />
+                            <TextBox Grid.Row="1" Text="{Binding SelectedDetail, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+                                     TextWrapping="Wrap" FontFamily="monospace" />
+                        </Grid>
+                    </TabItem>
+                    <TabItem Header="Run output">
+                        <TextBox Text="{Binding ConsoleText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+                                 TextWrapping="Wrap" FontFamily="monospace" Margin="0,8,0,0" />
+                    </TabItem>
+                </TabControl>
+            </Border>
+        </Grid>
+        <Border Grid.Row="2" Background="#182330" BorderBrush="#2A3948" BorderThickness="0,1,0,0" Padding="20,12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <TextBlock Classes="muted" Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}"
+                           VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Stop" Click="Stop" IsEnabled="{Binding IsBusy}" />
+                    <Button Content="Rerun failed" Click="RerunFailed" IsEnabled="{Binding CanRerun}" />
+                    <Button Content="Run selected" Click="RunSelected" IsEnabled="{Binding CanRunSelected}" />
+                    <Button Classes="primary" Content="Run matches" Click="RunMatches" IsEnabled="{Binding CanRun}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

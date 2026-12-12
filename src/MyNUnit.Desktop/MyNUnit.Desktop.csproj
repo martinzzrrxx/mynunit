@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <ProjectReference Include="../MyNUnit.Runner/MyNUnit.Runner.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Target Name="GetRunnerFiles">
+    <MSBuild Projects="../MyNUnit.Runner/MyNUnit.Runner.csproj" Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration)" RemoveProperties="RuntimeIdentifier;SelfContained">
+      <Output TaskParameter="TargetOutputs" ItemName="RunnerAssembly" />
+    </MSBuild>
+    <ItemGroup>
+      <RunnerFile Include="@(RunnerAssembly)" />
+      <RunnerFile Include="@(RunnerAssembly->'%(RootDir)%(Directory)%(Filename).deps.json')" />
+      <RunnerFile Include="@(RunnerAssembly->'%(RootDir)%(Directory)%(Filename).runtimeconfig.json')" />
+    </ItemGroup>
+  </Target>
+  <Target Name="CopyRunnerToBuild" AfterTargets="Build" DependsOnTargets="GetRunnerFiles">
+    <Copy SourceFiles="@(RunnerFile)" DestinationFolder="$(TargetDir)Runner" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopyRunnerToPublish" AfterTargets="Publish" DependsOnTargets="GetRunnerFiles">
+    <Copy SourceFiles="@(RunnerFile)" DestinationFolder="$(PublishDir)Runner" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

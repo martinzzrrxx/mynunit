@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using System.Text.Json;
 
 namespace MyNUnit.Runner;
 
@@ -28,7 +29,7 @@ internal sealed class RunnerOptions(string command, string assemblyPath)
                 continue;
             }
 
-            if (option is not ("--events" or "--test" or "--include" or "--exclude"))
+            if (option is not ("--events" or "--test" or "--test-list" or "--include" or "--exclude"))
                 throw new ArgumentException($"Unknown option: {option}");
             if (++index >= args.Length || string.IsNullOrWhiteSpace(args[index]) ||
                 args[index].StartsWith("--", StringComparison.Ordinal))
@@ -44,6 +45,12 @@ internal sealed class RunnerOptions(string command, string assemblyPath)
                     break;
                 case "--test":
                     options.testNames.Add(value);
+                    break;
+                case "--test-list":
+                    var names = JsonSerializer.Deserialize<string[]>(File.ReadAllText(value));
+                    if (names is null || names.Length == 0 || names.Any(string.IsNullOrWhiteSpace))
+                        throw new ArgumentException("The test list must contain at least one full test name.");
+                    options.testNames.AddRange(names);
                     break;
                 case "--include":
                     options.includeCategories.Add(value);

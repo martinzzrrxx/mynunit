@@ -6,7 +6,8 @@ if (args.Length == 0 || args is ["--help"] or ["-h"])
 {
     Console.WriteLine("""
         MyNUnit.Runner <discover|run> <assembly.dll> --events <file>
-          [--test <full-name>] [--include <category>] [--exclude <category>] [--match-all]
+          [--test <full-name>] [--test-list <json-file>]
+          [--include <category>] [--exclude <category>] [--match-all]
         Repeat --test, --include or --exclude to specify multiple values.
         """);
     return 0;

@@ -1,8 +1,22 @@
 # MyNUnit
 
-MyNUnit 是一个正在开发的跨平台 NUnit 测试工具。当前提供命令行 Runner 原型，可以发现和执行 NUnit 3 用例，并输出供未来 GUI 消费的运行事件。桌面界面和 Windows NUnit 2 后端见 [开发计划](DEVELOPMENT_PLAN.md)。
+MyNUnit 是一个正在开发的跨平台 NUnit 测试工具。桌面应用可以打开 NUnit 3 程序集、筛选并运行用例，以及查看失败详情和运行输出。[开发计划](DEVELOPMENT_PLAN.md)记录了后续的源码导航、组件错误码和 Windows NUnit 2 后端工作。
 
-## 构建和运行
+## 桌面应用
+
+```powershell
+dotnet run --project src/MyNUnit.Desktop
+```
+
+用 **Browse…** 打开测试 DLL，或者输入路径并点 **Discover**。配置 Category 后，**Run matches** 运行全部命中用例，**Run selected** 运行当前命中且勾选的用例。
+
+高级规则支持 `cat`、`test`、`==`、`!=`、`&&`、`||`、`!` 和括号。下面的规则在排除 `Exclude` 的同时，显式保留 `Config`。
+
+```text
+((cat == TCPServer || cat == Streams) && cat != Exclude) || cat == Config
+```
+
+## 命令行 Runner
 
 使用 .NET 10 SDK 或更高版本构建。Runner 目标为 `net6.0`，以便在 .NET 6 进程中运行现有 IPWorks 测试。如果机器没有 .NET 6，Runner 可以使用已安装的更高主版本。测试程序集和依赖仍须与所选运行时兼容。执行明确面向更高运行时的测试时，可以用 `dotnet exec --runtimeconfig <目标运行时配置> <Runner DLL> ...` 指定运行时。
 
@@ -18,6 +32,7 @@ dotnet $runner run $assembly --include Network --exclude Quarantined --events ru
 
 - `--include` 和 `--exclude` 可重复。包含默认匹配任一，`--match-all` 要求匹配全部包含类别，排除优先。
 - `--test` 可重复，使用发现结果中的完整用例名。所选名称仍受 Category 规则约束。
+- `--test-list` 接受包含完整用例名的 JSON 数组文件，适用于长名单。
 - `--events` 使用一个新文件。每行是一个 JSON 对象，记录 NUnit XML 或带测试 ID 的 Trace 文本。文件写入后立即刷新。进程 stdout/stderr 可以独立读取。
 - 退出码 `0` 表示发现成功或执行没有失败，`1` 表示测试失败，`2` 表示 Runner 出错，`3` 表示没有匹配的用例。
 
