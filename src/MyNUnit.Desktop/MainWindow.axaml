@@ -56,10 +56,21 @@
                                FontSize="11" VerticalAlignment="Center" ToolTip.Tip="{Binding Progress.Summary}" />
                 </Grid>
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="5">
-                    <Button Content="Stop" Click="Stop" IsEnabled="{Binding IsBusy}" />
-                    <Button Content="Rerun failed" Click="RerunFailed" IsEnabled="{Binding CanRerun}" />
-                    <Button Content="Run selected" Click="RunSelected" IsEnabled="{Binding CanRunSelected}" />
-                    <Button Classes="primary" Content="Run matches" Click="RunMatches" IsEnabled="{Binding CanRun}" />
+                    <Button x:Name="RerunFailedButton" Width="28" Padding="0" HorizontalContentAlignment="Center"
+                            Click="RerunFailed" IsEnabled="{Binding CanRerun}"
+                            AutomationProperties.Name="Rerun failed tests" ToolTip.ShowOnDisabled="True"
+                            ToolTip.Tip="Rerun the tests that failed in the last run">
+                        <PathIcon Width="14" Height="14" Data="M 12,5 V 1 L 17,6 L 12,11 V 7 A 6,6 0 1 0 18,13 H 20 A 8,8 0 1 1 12,5 Z" />
+                    </Button>
+                    <Button x:Name="RunOrStopButton" Classes="primary" Width="28" Padding="0" HorizontalContentAlignment="Center"
+                            Click="RunOrStop" IsEnabled="{Binding CanRunOrStop}"
+                            AutomationProperties.Name="{Binding RunOrStopLabel}" ToolTip.ShowOnDisabled="True"
+                            ToolTip.Tip="{Binding RunOrStopLabel}">
+                        <Grid Width="12" Height="12">
+                            <PathIcon Data="M 2,0 L 12,6 L 2,12 Z" IsVisible="{Binding !IsBusy}" />
+                            <PathIcon Data="M 1,1 H 11 V 11 H 1 Z" IsVisible="{Binding IsBusy}" />
+                        </Grid>
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>
@@ -84,6 +95,7 @@
                         <TextBox Grid.Row="1" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}"
                                  PlaceholderText="Search by test name" IsEnabled="{Binding CanEdit}" />
                         <TreeView x:Name="Tests" Grid.Row="2" ItemsSource="{Binding TestTree}"
+                                  ContextRequested="OpenTestMenu"
                                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                   SelectedItem="{Binding SelectedNode, Mode=TwoWay}">
                             <TreeView.Styles>

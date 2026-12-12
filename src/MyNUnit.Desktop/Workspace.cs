@@ -105,11 +105,13 @@ internal sealed class Workspace : Bindable
     public IReadOnlyList<CategoryChoice> Categories { get; private set; } = [];
     public SourcePreview Source { get; } = new();
     public IReadOnlyList<TestNode> TestTree { get; private set; } = [];
-    public string Counts => $"{matches.Length:N0} of {catalog.Length:N0} cases · {SelectedCases().Length:N0} selected";
+    public string Counts => $"{matches.Length:N0} of {catalog.Length:N0} cases · {CheckedMatches().Length:N0} checked";
     public bool IsBusy => operation is not null;
     public bool CanEdit => !IsBusy;
     public bool CanRun => !IsBusy && loadedAssembly == AssemblyPath && matches.Length > 0;
-    public bool CanRunSelected => CanRun && SelectedCases().Length > 0;
+    public bool CanRunOrStop => IsBusy || CanRun;
+    public string RunOrStopLabel => IsBusy ? "Stop the active run or discovery" : "Run all tests matching the current filters";
+    public bool CanRunCheckedMatches => CanRun && CheckedMatches().Length > 0;
     public bool CanRerun => !IsBusy && loadedAssembly == AssemblyPath && results.Values.Any(IsFailed);
     public string Status { get => status; private set => Set(ref status, value); }
     public string FilterError
@@ -427,7 +429,12 @@ internal sealed class Workspace : Bindable
 
     public Task RunMatchedAsync() => RunAsync(matches.Select(test => test.FullName).ToArray());
 
-    public Task RunSelectedAsync() => RunAsync(SelectedCases());
+    public Task RunNodeAsync(TestNode node) => RunAsync(CaseNames(node).Where(visibleTests.ContainsKey).ToArray());
+
+    private static IEnumerable<string> CaseNames(TestNode node) => node.Case is { } test
+        ? [test.FullName] : node.Children.SelectMany(CaseNames);
+
+    public Task RunCheckedMatchesAsync() => RunAsync(CheckedMatches());
 
     public Task RerunFailedAsync() => RunAsync(results.Where(pair => IsFailed(pair.Value)).Select(pair => pair.Key).ToArray());
 
@@ -457,7 +464,7 @@ internal sealed class Workspace : Bindable
 
     public void ReportExport(string message) => Status = message;
 
-    private string[] SelectedCases() => matches.Where(test => checkedTests.Contains(test.FullName))
+    private string[] CheckedMatches() => matches.Where(test => checkedTests.Contains(test.FullName))
         .Select(test => test.FullName).ToArray();
 
     private async Task RunAsync(string[] names)
@@ -777,7 +784,9 @@ internal sealed class Workspace : Bindable
         Notify(nameof(IsBusy));
         Notify(nameof(CanEdit));
         Notify(nameof(CanRun));
-        Notify(nameof(CanRunSelected));
+        Notify(nameof(CanRunOrStop));
+        Notify(nameof(RunOrStopLabel));
+        Notify(nameof(CanRunCheckedMatches));
         Notify(nameof(CanRerun));
         Notify(nameof(CanApplyPreset));
         Notify(nameof(CanExportResult));

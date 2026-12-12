@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 
 namespace MyNUnit.Desktop;
 
@@ -52,10 +53,40 @@ internal sealed partial class MainWindow : Window
     private void ClearCategoryFilters(object? sender, RoutedEventArgs e) => workspace.ClearCategoryFilters();
     private void SavePreset(object? sender, RoutedEventArgs e) => workspace.SavePreset();
     private void ApplyPreset(object? sender, RoutedEventArgs e) => workspace.ApplyPreset();
-    private async void RunSelected(object? sender, RoutedEventArgs e) => await workspace.RunSelectedAsync();
-    private async void RunMatches(object? sender, RoutedEventArgs e) => await workspace.RunMatchedAsync();
+    private async void RunOrStop(object? sender, RoutedEventArgs e)
+    {
+        if (workspace.IsBusy)
+            workspace.Stop();
+        else
+            await workspace.RunMatchedAsync();
+    }
+
     private async void RerunFailed(object? sender, RoutedEventArgs e) => await workspace.RerunFailedAsync();
-    private void Stop(object? sender, RoutedEventArgs e) => workspace.Stop();
+
+    private void OpenTestMenu(object? sender, ContextRequestedEventArgs e)
+    {
+        var atPointer = e.TryGetPosition(Tests, out _);
+        var row = (e.Source as Control)?.FindAncestorOfType<TreeViewItem>(includeSelf: true);
+        if (row is null && !atPointer && Tests.SelectedItem is { } selected)
+            row = Tests.TreeContainerFromItem(selected) as TreeViewItem;
+        if (row?.DataContext is not TestNode node || !workspace.CanRun)
+            return;
+
+        Tests.SelectedItem = node;
+        var run = new MenuItem { Header = node.IsTest ? "Run this test" : "Run tests in this group" };
+        run.Click += async (_, _) => await workspace.RunNodeAsync(node);
+        var menu = new MenuFlyout();
+        menu.Items.Add(run);
+        if (workspace.CanRunCheckedMatches)
+        {
+            var runChecked = new MenuItem { Header = "Run checked matches" };
+            runChecked.Click += async (_, _) => await workspace.RunCheckedMatchesAsync();
+            menu.Items.Add(runChecked);
+        }
+        menu.ShowAt(row, showAtPointer: atPointer);
+        e.Handled = true;
+    }
+
     private void PreviousProgressPage(object? sender, RoutedEventArgs e) => workspace.Progress.MovePage(-1);
     private void NextProgressPage(object? sender, RoutedEventArgs e) => workspace.Progress.MovePage(1);
     private void ProgressPointerEntered(object? sender, PointerEventArgs e) => workspace.Progress.IsPointerOver = true;

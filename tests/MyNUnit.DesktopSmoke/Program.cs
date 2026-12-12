@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -58,15 +59,18 @@ await session.Dispatch<int>(async () =>
         workspace.AdvancedRule = "(cat == Network && cat != Quarantined) || cat == Quarantined";
         Require(FindCases(workspace.TestTree).Count() == 3, "The category exception did not restore the quarantined case.");
         workspace.AdvancedRule = "cat == Network && cat != Quarantined";
-        var shownTests = window.FindControl<TreeView>("Tests")?.ItemsSource;
-        Require(ReferenceEquals(shownTests, workspace.TestTree), "The explorer did not bind to the filtered tree.");
+        var tree = window.FindControl<TreeView>("Tests")!;
+        var runButton = window.FindControl<Button>("RunOrStopButton")!;
+        var rerunButton = window.FindControl<Button>("RerunFailedButton")!;
+        Require(ReferenceEquals(tree.ItemsSource, workspace.TestTree), "The explorer did not bind to the filtered tree.");
         var cases = FindCases(workspace.TestTree).ToArray();
         Require(cases.Length == 2 && cases.All(test => test.Name.StartsWith(passing, StringComparison.Ordinal)),
             "The advanced rule should retain only the two parameterized cases.");
 
         var selected = cases.Single(test => test.Name == $"{passing}(1)");
         selected.IsChecked = true;
-        await workspace.RunSelectedAsync();
+        workspace.SelectedNode = cases.Single(test => test != selected);
+        await RunFromTree(selected, "Run this test");
         Require(workspace.Status == "1 completed · 0 failed" && selected.Outcome == "Passed",
             $"The selected test did not pass. {workspace.Status}");
         var progressStrip = window.FindControl<ItemsControl>("TestRunProgress")!;
@@ -102,7 +106,8 @@ await session.Dispatch<int>(async () =>
         workspace.Progress.PropertyChanged += ObserveProgress;
         try
         {
-            await workspace.RunMatchedAsync();
+            var group = workspace.TestTree.Single(node => FindCases([node]).Contains(selected));
+            await RunFromTree(group, "Run tests in this group");
         }
         finally
         {
@@ -129,7 +134,9 @@ await session.Dispatch<int>(async () =>
             (await Export(xml: false)).Contains(message, StringComparison.Ordinal),
             "The exported result or log lost the failure.");
 
-        await workspace.RerunFailedAsync();
+        Require(rerunButton.IsEnabled, "Rerun failed was disabled after a failure.");
+        Click(rerunButton);
+        await WaitForRun();
         Require(workspace.Status == "1 completed · 1 failed" && failure.Outcome == "Failed",
             $"Rerun failed did not return a fresh result. {workspace.Status}");
 
@@ -174,7 +181,10 @@ await session.Dispatch<int>(async () =>
 
         workspace.Search = expectCode ? "WritesTraceBeforeWaiting" : "WaitsAfterWritingTrace";
         var waiting = FindCases(workspace.TestTree).Single();
-        var pending = workspace.RunMatchedAsync();
+        var playIcon = runButton.GetVisualDescendants().OfType<PathIcon>().Single(icon => icon.IsVisible);
+        Require(ToolTip.GetTip(runButton)?.ToString()?.StartsWith("Run all tests", StringComparison.Ordinal) == true,
+            "The idle run button did not describe its action.");
+        Click(runButton);
         var marker = expectCode ? "legacy cancellation marker" : "sample running";
         while (workspace.IsBusy && !workspace.ConsoleText.Contains(marker, StringComparison.Ordinal))
             await Task.Delay(30, timeout.Token);
@@ -182,8 +192,12 @@ await session.Dispatch<int>(async () =>
         Require(workspace.Progress is { Total: 1, Completed: 0 } && waiting.Duration.Length == 0 &&
             workspace.Progress.VisibleTiles.Single().Outcome == "Running",
             "An active test was counted as finished.");
-        workspace.Stop();
-        await pending;
+        Require(runButton.IsEnabled && ToolTip.GetTip(runButton)?.ToString()?.StartsWith("Stop", StringComparison.Ordinal) == true &&
+            !rerunButton.IsEnabled && !playIcon.IsVisible &&
+            runButton.GetVisualDescendants().OfType<PathIcon>().Count(icon => icon.IsVisible) == 1,
+            "The toolbar did not switch to its running state.");
+        Click(runButton);
+        await WaitForRun();
         Require(waiting.Outcome == "Stopped" && workspace.CanRun && workspace.ConsoleText.Contains(marker, StringComparison.Ordinal),
             $"The tool did not recover cleanly from cancellation. {workspace.Status}");
         Require(workspace.Progress is { Total: 1, Completed: 0 } &&
@@ -192,9 +206,35 @@ await session.Dispatch<int>(async () =>
             (await Export(xml: false)).Contains(marker, StringComparison.Ordinal), "Cancellation should preserve its partial log only.");
 
         workspace.Search = $"{passing}(1)";
-        await workspace.RunMatchedAsync();
+        await RunFromTree(FindCases(workspace.TestTree).Single(), "Run checked matches");
         Require(workspace.Status == "1 completed · 0 failed",
             $"The next run after cancellation did not pass. {workspace.Status}");
+
+        async Task RunFromTree(TestNode node, string action)
+        {
+            Dispatcher.UIThread.RunJobs();
+            var row = (TreeViewItem)tree.TreeContainerFromItem(node)!;
+            var label = row.GetVisualDescendants().OfType<TextBlock>()
+                .First(control => ReferenceEquals(control.DataContext, node) && control.Text == node.Name);
+            var point = label.TranslatePoint(new Point(3, label.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(point, MouseButton.Right);
+            window.MouseUp(point, MouseButton.Right);
+            Dispatcher.UIThread.RunJobs();
+            Require(ReferenceEquals(tree.SelectedItem, node), "Right-click did not target the clicked node.");
+            var item = window.GetVisualDescendants().OfType<MenuItem>().Single(item => Equals(item.Header, action));
+            var menuPoint = item.TranslatePoint(new Point(item.Bounds.Width / 2, item.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(menuPoint, MouseButton.Left);
+            window.MouseUp(menuPoint, MouseButton.Left);
+            await WaitForRun();
+        }
+
+        async Task WaitForRun()
+        {
+            while (workspace.IsBusy)
+                await Task.Delay(25, timeout.Token);
+        }
+
+        static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
     async Task<string> Export(bool xml)
@@ -252,7 +292,7 @@ await session.Dispatch<int>(async () =>
         {
             while (restored.IsBusy)
                 await Task.Delay(25, timeout.Token);
-            Require(restored.LoadedAssemblyPath == lastPath && restored.CanRun && restored.CanRunSelected,
+            Require(restored.LoadedAssemblyPath == lastPath && restored.CanRun && restored.CanRunCheckedMatches,
                 $"Startup did not restore the last assembly and selected tests. {restored.Status}");
             Require(restored.AssemblyPath == lastPath && restored.RecentAssemblies.Count == args.Length,
                 "Recent assemblies were not restored.");
@@ -354,5 +394,5 @@ static void Require(bool success, string message)
 public static class SmokeAppBuilder
 {
     public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
+        AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions { OverlayPopups = true });
 }

@@ -8,7 +8,9 @@ MyNUnit 是一个正在开发的跨平台 NUnit 测试工具。桌面应用支�
 dotnet run --project src/MyNUnit.Desktop
 ```
 
-点击 **Browse…** 选择测试 DLL，应用会自动发现用例。也可以选择 IPWorks 的 `nsoftware.IPWorks.TestHarness.exe`，应用会加载同目录下的 `nsoftware.IPWorks.Test.dll`。从命令行启动桌面应用时，还可以把构建目录作为参数传入。配置 Category 后，**Run matches** 运行全部命中用例，**Run selected** 运行当前命中且勾选的用例。
+点击 **Browse…** 选择测试 DLL，应用会自动发现用例。也可以选择 IPWorks 的 `nsoftware.IPWorks.TestHarness.exe`，应用会加载同目录下的 `nsoftware.IPWorks.Test.dll`。从命令行启动桌面应用时，还可以把构建目录作为参数传入。
+
+顶部播放图标运行所有命中过滤条件的用例。运行或发现用例时，同一个按钮切换为停止图标。重跑图标运行上次失败的用例。右键点击测试树中的用例或分组，可以运行该用例或该组中符合当前筛选条件的用例。勾选的命中用例可以通过右键菜单中的 **Run checked matches** 运行。
 
 顶部进度带一格对应一个用例。通过为绿色，失败为红色。把鼠标放在格子上可查看名称、状态和耗时，点击可打开测试详情。窗口拉宽时会显示更多格子，仍有剩余用例时可用左右箭头翻页。工具栏同时显示已完成数量和总耗时，停止运行后保留已收到的结果。
 
