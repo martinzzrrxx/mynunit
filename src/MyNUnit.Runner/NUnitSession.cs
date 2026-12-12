@@ -14,6 +14,8 @@ internal sealed class NUnitSession
     private readonly Func<object?> getCurrentTestContext;
     private readonly PropertyInfo testProperty;
     private readonly PropertyInfo testIdProperty;
+    private readonly Func<Exception, bool, string>? buildFailureMessage;
+    private readonly Func<Exception, string>? buildFailureStack;
 
     public NUnitSession(string assemblyPath)
     {
@@ -45,6 +47,11 @@ internal sealed class NUnitSession
         getCurrentTestContext = testContext.GetProperty("CurrentContext")!.GetMethod!.CreateDelegate<Func<object?>>();
         testProperty = testContext.GetProperty("Test")!;
         testIdProperty = testProperty.PropertyType.GetProperty("ID")!;
+        var exceptionHelper = framework.GetType("NUnit.Framework.Internal.ExceptionHelper");
+        buildFailureMessage = exceptionHelper?.GetMethod("BuildMessage", [typeof(Exception), typeof(bool)])
+            ?.CreateDelegate<Func<Exception, bool, string>>();
+        buildFailureStack = exceptionHelper?.GetMethod("BuildStackTrace", [typeof(Exception)])
+            ?.CreateDelegate<Func<Exception, string>>();
 
         T Bind<T>(string name, Type[] parameters) where T : Delegate =>
             controllerType.GetMethod(name, parameters)!.CreateDelegate<T>(controller);
@@ -67,15 +74,21 @@ internal sealed class NUnitSession
 
     public TraceListener CaptureTrace(Action<string, string?> write)
     {
-        var listener = new TestTraceListener(message =>
-        {
-            var context = getCurrentTestContext();
-            var test = context is null ? null : testProperty.GetValue(context);
-            var id = test is null ? null : (string?)testIdProperty.GetValue(test);
-            write(message, id);
-        });
+        var listener = new TestTraceListener(message => write(message, GetCurrentTestId()));
         Trace.Listeners.Add(listener);
         return listener;
+    }
+
+    public FailureCodeCapture? CaptureFailureCodes() =>
+        buildFailureMessage is { } message && buildFailureStack is { } stack
+            ? new FailureCodeCapture(GetCurrentTestId, exception => message(exception, false), stack)
+            : null;
+
+    private string? GetCurrentTestId()
+    {
+        var context = getCurrentTestContext();
+        var test = context is null ? null : testProperty.GetValue(context);
+        return test is null ? null : (string?)testIdProperty.GetValue(test);
     }
 
     private sealed class TestLoadContext(string assemblyPath) : AssemblyLoadContext

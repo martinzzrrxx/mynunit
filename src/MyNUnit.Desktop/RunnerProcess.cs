@@ -4,7 +4,10 @@ using System.Text.Json;
 
 namespace MyNUnit.Desktop;
 
-internal sealed record RunnerEvent(string Kind, string? Xml = null, string? Text = null, string? TestId = null);
+internal sealed record RunnerErrorCode(string ExceptionType, int Code, int HResult);
+
+internal sealed record RunnerEvent(string Kind, string? Xml = null, string? Text = null, string? TestId = null,
+    RunnerErrorCode? Error = null);
 
 internal static class RunnerProcess
 {

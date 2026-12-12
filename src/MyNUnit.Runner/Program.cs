@@ -22,9 +22,9 @@ try
         AutoFlush = true
     };
 
-    void WriteEvent(string kind, string? xml = null, string? text = null, string? testId = null)
+    void WriteEvent(string kind, string? xml = null, string? text = null, string? testId = null, FailureCode? error = null)
     {
-        var line = JsonSerializer.Serialize(new { kind, xml, text, testId });
+        var line = JsonSerializer.Serialize(new { kind, xml, text, testId, error });
         lock (events)
         {
             events.WriteLine(line);
@@ -49,7 +49,17 @@ try
             return 3;
         }
 
-        var result = runner.Run(xml => WriteEvent("nunit-event", xml), filter);
+        using var capture = runner.CaptureFailureCodes();
+        var result = runner.Run(xml =>
+        {
+            if (capture is not null && xml.StartsWith("<test-case", StringComparison.Ordinal))
+            {
+                var test = XElement.Parse(xml);
+                if (capture.CompleteTest(test) is { } code)
+                    WriteEvent("failure-code", testId: (string?)test.Attribute("id"), error: code);
+            }
+            WriteEvent("nunit-event", xml);
+        }, filter);
         WriteEvent("result", result);
         var outcome = (string?)XElement.Parse(result).Attribute("result");
         return outcome == "Failed" ? 1 : 0;

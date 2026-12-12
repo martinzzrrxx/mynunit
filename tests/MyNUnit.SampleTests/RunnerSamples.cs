@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using NUnit.Framework;
+using Win32Exception = System.ComponentModel.Win32Exception;
 
 namespace MyNUnit.SampleTests;
 
@@ -47,4 +48,19 @@ public sealed class UncategorizedSamples
 {
     [Test]
     public void Passes() => Assert.Pass();
+}
+
+[TestFixture]
+[Category("ErrorCodes")]
+public sealed class FailureCodeSamples
+{
+    [Test]
+    public void ReportsThrownCode() => throw new Win32Exception(12345, "native sample error");
+
+    [Test]
+    public void IgnoresCaughtCodeBeforeFailedAssertion()
+    {
+        Assert.Throws<Win32Exception>(ReportsThrownCode);
+        Assert.Fail("assertion after a handled native exception");
+    }
 }

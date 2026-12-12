@@ -41,4 +41,22 @@ internal sealed partial class MainWindow : Window
     private async void RunMatches(object? sender, RoutedEventArgs e) => await workspace.RunMatchedAsync();
     private async void RerunFailed(object? sender, RoutedEventArgs e) => await workspace.RerunFailedAsync();
     private void Stop(object? sender, RoutedEventArgs e) => workspace.Stop();
+    private void ApplySourceMapping(object? sender, RoutedEventArgs e) => workspace.Source.Load();
+
+    private async void OpenSource(object? sender, RoutedEventArgs e)
+    {
+        if (workspace.Source.LocalFile is not { } path)
+            return;
+
+        try
+        {
+            var file = await StorageProvider.TryGetFileFromPathAsync(path);
+            if (file is null || !await Launcher.LaunchFileAsync(file))
+                workspace.Source.ReportOpenFailure($"Could not open {path} with the default application.");
+        }
+        catch (Exception exception)
+        {
+            workspace.Source.ReportOpenFailure(exception.Message);
+        }
+    }
 }

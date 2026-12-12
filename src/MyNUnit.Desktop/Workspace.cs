@@ -11,6 +11,7 @@ internal sealed class Workspace : Bindable
     private readonly HashSet<string> checkedTests = new(StringComparer.Ordinal);
     private readonly Dictionary<string, XElement> results = new(StringComparer.Ordinal);
     private readonly Dictionary<string, StringBuilder> testOutput = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RunnerErrorCode> failureCodes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> startedTests = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TestNode> visibleTests = new(StringComparer.Ordinal);
     private readonly StringBuilder runLog = new();
@@ -47,6 +48,7 @@ internal sealed class Workspace : Bindable
     public bool MatchAll { get => matchAll; set { if (Set(ref matchAll, value)) ApplyFilter(); } }
     public string AdvancedRule { get => advancedRule; set { if (Set(ref advancedRule, value)) ApplyFilter(); } }
     public IReadOnlyList<CategoryChoice> Categories { get; private set; } = [];
+    public SourcePreview Source { get; } = new();
     public IReadOnlyList<TestNode> TestTree { get; private set; } = [];
     public string Counts => $"{matches.Length:N0} of {catalog.Length:N0} cases · {SelectedCases().Length:N0} selected";
     public bool IsBusy => operation is not null;
@@ -67,6 +69,7 @@ internal sealed class Workspace : Bindable
                 return;
             Notify(nameof(SelectedTitle));
             Notify(nameof(SelectedDetail));
+            UpdateSource();
         }
     }
 
@@ -94,6 +97,8 @@ internal sealed class Workspace : Bindable
             text.AppendLine().AppendLine().Append((string?)result.Attribute("result"));
             if (result.Attribute("duration") is { } elapsed)
                 text.Append(" · ").Append(elapsed.Value).Append(" s");
+            if ((string?)result.Attribute("id") is { } resultId && failureCodes.TryGetValue(resultId, out var error))
+                Append($"{error.ExceptionType}{Environment.NewLine}Error code: {error.Code} · HRESULT 0x{error.HResult:X8}");
             Append(result.Element("failure")?.Element("message")?.Value ?? result.Element("reason")?.Element("message")?.Value);
             Append(result.Element("failure")?.Element("stack-trace")?.Value);
             Append(result.Element("output")?.Value);
@@ -134,6 +139,8 @@ internal sealed class Workspace : Bindable
             results.Clear();
             testOutput.Clear();
             startedTests.Clear();
+            failureCodes.Clear();
+            UpdateSource();
         }
         loadedAssembly = path;
         AssemblyPath = path;
@@ -166,6 +173,8 @@ internal sealed class Workspace : Bindable
         results.Clear();
         testOutput.Clear();
         startedTests.Clear();
+        failureCodes.Clear();
+        UpdateSource();
         foreach (var node in visibleTests.Values)
             node.Outcome = "";
         Notify(nameof(SelectedDetail));
@@ -190,6 +199,8 @@ internal sealed class Workspace : Bindable
                     if (node.Element("output") is { } output)
                         AppendLog(output.Value);
                     Notify(nameof(SelectedDetail));
+                    if (SelectedNode?.Case?.FullName == name)
+                        UpdateSource();
                 }
                 else if (node.Name == "test-output")
                 {
@@ -201,6 +212,10 @@ internal sealed class Workspace : Bindable
             {
                 AppendTestOutput(entry.TestId, trace);
                 AppendLog("[Trace] " + trace);
+            }
+            else if (entry is { Kind: "failure-code", TestId: { } testId, Error: { } error })
+            {
+                failureCodes[testId] = error;
             }
         });
         foreach (var node in visibleTests.Values.Where(node => node.Outcome == "Running"))
@@ -316,6 +331,13 @@ internal sealed class Workspace : Bindable
         if (!testOutput.TryGetValue(id, out var output))
             testOutput[id] = output = new StringBuilder();
         output.Append(text);
+    }
+
+    private void UpdateSource()
+    {
+        var stack = SelectedNode?.Case is { } test && results.TryGetValue(test.FullName, out var result)
+            ? result.Element("failure")?.Element("stack-trace")?.Value : null;
+        Source.SetStack(stack);
     }
 
     private void AppendLog(string text)

@@ -1,6 +1,6 @@
 # MyNUnit
 
-MyNUnit 是一个正在开发的跨平台 NUnit 测试工具。桌面应用可以打开 NUnit 3 程序集、筛选并运行用例，以及查看失败详情和运行输出。[开发计划](DEVELOPMENT_PLAN.md)记录了后续的源码导航、组件错误码和 Windows NUnit 2 后端工作。
+MyNUnit 是一个正在开发的跨平台 NUnit 测试工具。桌面应用可以打开 NUnit 3 程序集、筛选并运行用例，以及查看失败详情和运行输出。[开发计划](DEVELOPMENT_PLAN.md)记录了 Windows NUnit 2 后端和跨平台发布工作。
 
 ## 桌面应用
 
@@ -15,6 +15,10 @@ dotnet run --project src/MyNUnit.Desktop
 ```text
 ((cat == TCPServer || cat == Streams) && cat != Exclude) || cat == Config
 ```
+
+失败详情会列出堆栈中带文件名和行号的帧。选中一帧可预览本地源码并高亮对应行。构建路径和当前机器的目录不同时，用 **Source path mapping** 填写两个源码根目录。预览读取当前机器上的文件，行号来自该次测试的构建产物。
+
+对于能够匹配到最终失败的 IPWorks 或原生错误，详情也会显示错误码和 HRESULT。
 
 ## 命令行 Runner
 

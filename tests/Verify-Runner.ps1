@@ -70,6 +70,15 @@ if (-not ($noTests | Where-Object kind -eq 'no-tests')) {
     throw 'An empty selection should produce a no-tests event.'
 }
 
+$coded = Invoke-Runner run error-codes 1 @('--include', 'ErrorCodes')
+$codedCases = @(Get-ResultCases $coded result)
+$codingEvents = @($coded | Where-Object kind -eq failure-code)
+$nativeCase = $codedCases | Where-Object name -eq ReportsThrownCode
+if ($codingEvents.Count -ne 1 -or $codingEvents[0].testId -ne $nativeCase.id -or
+    $codingEvents[0].error.code -ne 12345) {
+    throw 'Expected exactly one code for the exception that failed its test.'
+}
+
 $cancelPath = Join-Path $outputDir 'cancelled.jsonl'
 $startInfo = [System.Diagnostics.ProcessStartInfo]::new('dotnet')
 $startInfo.UseShellExecute = $false
