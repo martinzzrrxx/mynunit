@@ -54,6 +54,22 @@ await session.Dispatch<int>(async () =>
             var realized = tree.GetRealizedContainers().Count();
             Console.WriteLine($"First layout {firstLayout} ms, max UI pulse gap {maxGap} ms, tree rows {realized}/{rows.Count}");
             Require(realized > 0 && realized < 100, "Explorer created rows outside the viewport.");
+            var categoryList = window.FindControl<CategoryPanel>("CategoriesPanel")!
+                .GetVisualDescendants().OfType<ListBox>().Single();
+            var rendered = categoryList.GetRealizedContainers().Count();
+            Console.WriteLine($"Category rows {rendered}/{workspace.Categories.Count}");
+            if (workspace.Categories.Count > 0)
+            {
+                Require(rendered > 0 && rendered < 100, "Categories created rows outside the viewport.");
+                var lastCategory = workspace.VisibleCategories.Last();
+                categoryList.ScrollIntoView(workspace.Categories.Count - 1);
+                await Task.Delay(100);
+                workspace.CategorySearch = lastCategory.Name;
+                window.UpdateLayout();
+                Require(workspace.VisibleCategories.First() == lastCategory && categoryList.ContainerFromIndex(0) != null,
+                    "An exact category match should be visible first after scrolling.");
+                workspace.CategorySearch = "";
+            }
             var first = rows[0];
             if (!first.IsTest)
             {
@@ -628,12 +644,45 @@ await session.Dispatch<int>(async () =>
         workspace.MatchAll = true;
         var network = workspace.Categories.Single(category => category.Name == "Network");
         var quarantined = workspace.Categories.Single(category => category.Name == "Quarantined");
-        network.Excluded = true;
-        network.Included = true;
+        var panel = window.FindControl<CategoryPanel>("CategoriesPanel")!;
+        var box = panel.FindControl<TextBox>("CategorySearchBox")!;
+        var originalTree = workspace.TestTree;
+        var modifiers = RawInputModifiers.Control | RawInputModifiers.Shift;
+        window.KeyPress(Key.F, modifiers, PhysicalKey.F, "f");
+        window.KeyRelease(Key.F, modifiers, PhysicalKey.F, "f");
+        Require(box.IsFocused, "Ctrl+Shift+F did not focus category search.");
+        box.Text = "wOrK";
+        Dispatcher.UIThread.RunJobs();
+        Require(workspace.VisibleCategories.Single() == network && network.Highlight == "work" && network.TestCount == 3,
+            "Category search should match substrings and count the entire assembly.");
+        Button[] RowButtons() => panel.GetVisualDescendants().OfType<Button>()
+            .Where(button => button.DataContext == network && button.IsEffectivelyVisible).ToArray();
+        Tap(window, RowButtons()[0], new Point(8, 8));
+        panel.FocusSearch();
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Dispatcher.UIThread.RunJobs();
+        Require(!workspace.HasCategorySearch && network.Favorite && workspace.VisibleCategories.First() == network &&
+                ReferenceEquals(originalTree, workspace.TestTree), "Browsing categories changed the tree or lost the favorite.");
+        Tap(window, RowButtons()[2], new Point(8, 8));
+        Require(network.Excluded, "Exclude action failed.");
+        Tap(window, RowButtons()[1], new Point(8, 8));
         quarantined.Included = true;
         quarantined.Excluded = true;
+        workspace.CategoryTab = 1;
+        Require(workspace.VisibleCategories.Single() == network && workspace.IncludedCount == 1, "Included tab mismatch.");
+        workspace.CategoryTab = 2;
+        Require(workspace.VisibleCategories.Single() == quarantined && workspace.ExcludedCount == 1, "Excluded tab mismatch.");
+        workspace.CategoryTab = 0;
         Require(network.Included && !network.Excluded && quarantined.Excluded && !quarantined.Included,
             "A category should have only one active filter mode.");
+        workspace.SortCategories();
+        Require(workspace.VisibleCategories.Skip(1).Select(c => c.TestCount).SequenceEqual(
+            workspace.Categories.Where(c => !c.Favorite).Select(c => c.TestCount).OrderDescending()),
+            "Sorting by count should keep favorites first.");
+        workspace.ClearCategoryMode(2);
+        Require(workspace.ExcludedCount == 0 && workspace.IncludedCount == 1, "Clearing exclusions changed inclusions.");
+        workspace.Categories.Single(category => category.Name == "Quarantined").Excluded = true;
         workspace.PresetName = "Workday";
         workspace.SavePreset();
         workspace.PresetName = "With exceptions";
@@ -708,7 +757,8 @@ await session.Dispatch<int>(async () =>
                 recentPicker.SelectedItem = otherPath;
                 while (restored.IsBusy)
                     await Task.Delay(25, timeout.Token);
-                Require(restored.LoadedAssemblyPath == otherPath && restored.Search != "Writes",
+                Require(restored.LoadedAssemblyPath == otherPath && restored.Search != "Writes" &&
+                    !restored.Categories.Any(category => category.Favorite),
                     $"Changing assemblies did not restore independent selections. {restored.Status}");
                 recentPicker.SelectedItem = lastPath;
                 while (restored.IsBusy)
@@ -762,6 +812,7 @@ await session.Dispatch<int>(async () =>
         void RequireSelection()
         {
             Require(restored.Search == "Writes" && restored.MatchAll &&
+                restored.VisibleCategories.First() is { Name: "Network", Favorite: true } &&
                 restored.AdvancedRule == "cat == Network && cat != Quarantined" &&
                 restored.Categories.Single(category => category.Name == "Network").Mode == 1 &&
                 restored.Categories.Single(category => category.Name == "Quarantined").Mode == 2,

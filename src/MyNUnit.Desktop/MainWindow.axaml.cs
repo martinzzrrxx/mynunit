@@ -20,6 +20,14 @@ internal sealed partial class MainWindow : Window
         this.workspace = workspace;
         InitializeComponent();
         DataContext = workspace;
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.F && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && workspace.CanEdit)
+            {
+                CategoriesPanel.FocusSearch();
+                e.Handled = true;
+            }
+        }, RoutingStrategies.Tunnel);
         // Select the frame before the text control captures the pointer for dragging.
         StackFrames.AddHandler(PointerPressedEvent, (_, e) =>
         {
@@ -124,11 +132,7 @@ internal sealed partial class MainWindow : Window
     private void DetailsResized(object? sender, SizeChangedEventArgs e) =>
         RunTotals.Classes.Set("compact", e.NewSize.Width < 540);
 
-    private void OpenCategoryRule(object? sender, RoutedEventArgs e) => RuleButton.Flyout?.ShowAt(RuleButton);
-
-    private void ClearCategoryFilters(object? sender, RoutedEventArgs e) => workspace.ClearCategoryFilters();
-    private void SavePreset(object? sender, RoutedEventArgs e) => workspace.SavePreset();
-    private void ApplyPreset(object? sender, RoutedEventArgs e) => workspace.ApplyPreset();
+    private void OpenCategoryRule(object? sender, RoutedEventArgs e) => CategoriesPanel.OpenRule();
     private async void RunOrStop(object? sender, RoutedEventArgs e)
     {
         if (workspace.IsBusy)

@@ -24,6 +24,7 @@
                     <SolidColorBrush x:Key="PrimaryText" Color="#0F172A" />
                     <SolidColorBrush x:Key="MutedText" Color="#64748B" />
                     <SolidColorBrush x:Key="ActiveText" Color="#2563EB" />
+                    <SolidColorBrush x:Key="CategoryMatch" Color="#BFDBFE" />
                     <SolidColorBrush x:Key="ActiveBorder" Color="#93C5FD" />
                     <SolidColorBrush x:Key="PrimaryButtonBackground" Color="#2563EB" />
                     <SolidColorBrush x:Key="PrimaryButtonHover" Color="#1D4ED8" />
@@ -100,6 +101,7 @@
                     <SolidColorBrush x:Key="PrimaryText" Color="#E6EDF7" />
                     <SolidColorBrush x:Key="MutedText" Color="#8B9BB4" />
                     <SolidColorBrush x:Key="ActiveText" Color="#60A5FA" />
+                    <SolidColorBrush x:Key="CategoryMatch" Color="#254D7A" />
                     <SolidColorBrush x:Key="ActiveBorder" Color="#3B82F6" />
                     <SolidColorBrush x:Key="PrimaryButtonBackground" Color="#2563EB" />
                     <SolidColorBrush x:Key="PrimaryButtonHover" Color="#3B82F6" />

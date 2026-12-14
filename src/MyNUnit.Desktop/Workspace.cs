@@ -10,7 +10,7 @@ using Avalonia.Threading;
 
 namespace MyNUnit.Desktop;
 
-internal sealed class Workspace : Bindable
+internal sealed partial class Workspace : Bindable
 {
     private static readonly StringComparer AssemblyPaths = OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -384,17 +384,23 @@ internal sealed class Workspace : Bindable
         var selection = saved ?? (switching && loadedAssembly is not null ? AssemblySelection.Empty : CurrentSelection());
         // The runner has exited. Results remain read-only until discovery releases the busy state.
         var previousResults = switching ? null : results;
-        var (newCatalog, explorer) = await Task.Run(() =>
+        var (newCatalog, explorer, counts) = await Task.Run(() =>
         {
             var tests = TestCatalog.Read(report);
             token.ThrowIfCancellationRequested();
-            return (tests, BuildExplorer(tests, selection, previousResults, token));
+            var categoryTotals = tests.SelectMany(test => test.Categories)
+                .CountBy(name => name, StringComparer.Ordinal).ToArray();
+            return (tests, BuildExplorer(tests, selection, previousResults, token), categoryTotals);
         }, token);
         token.ThrowIfCancellationRequested();
 
         if (switching)
         {
             selectionSaveDue = null;
+            favorites.Clear();
+            favorites.UnionWith(selection.Favorites);
+            CategorySearch = "";
+            CategoryTab = 0;
             Set(ref search, selection.Search, nameof(Search));
             SetCategoryFilters(selection.MatchAll, selection.AdvancedRule, selection.Include, selection.Exclude);
             checkedTests.Clear();
@@ -415,6 +421,7 @@ internal sealed class Workspace : Bindable
         Notify(nameof(LoadedAssemblyPath));
         AssemblyPath = path;
         catalog = newCatalog;
+        categoryCounts = counts;
         checkedTests.IntersectWith(catalog.Select(test => test.FullName));
         RefreshCategories();
         ShowExplorer(explorer);
@@ -466,6 +473,7 @@ internal sealed class Workspace : Bindable
     public void ClearCategoryFilters()
     {
         SetCategoryFilters(false, "", [], []);
+        CategoryTab = 0;
         RefreshCategories();
         UpdateFilterSelection();
     }
@@ -496,7 +504,7 @@ internal sealed class Workspace : Bindable
         selectionSaveDue = null;
 
         var selection = new AssemblySelection(Search, MatchAll, AdvancedRule, CategoryNames(1), CategoryNames(2),
-            checkedTests.Order(StringComparer.Ordinal).ToArray());
+            checkedTests.Order(StringComparer.Ordinal).ToArray()) { Favorites = favorites.Order(StringComparer.Ordinal).ToArray() };
         SaveSettings(settings =>
         {
             var selections = new Dictionary<string, AssemblySelection>(settings.AssemblySelections, AssemblyPaths);
@@ -545,20 +553,6 @@ internal sealed class Workspace : Bindable
 
     private string[] CategoryNames(int mode) => categoryModes.Where(pair => pair.Value == mode).Select(pair => pair.Key)
         .Order(StringComparer.Ordinal).ToArray();
-
-    private void RefreshCategories()
-    {
-        Categories = catalog.SelectMany(test => test.Categories).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
-            .Select(name => new CategoryChoice(name, categoryModes.GetValueOrDefault(name), mode =>
-            {
-                if (mode == 0)
-                    categoryModes.Remove(name);
-                else
-                    categoryModes[name] = mode;
-                UpdateFilterSelection();
-            })).ToArray();
-        Notify(nameof(Categories));
-    }
 
     private static string ResolveAssembly(string input)
     {
@@ -1146,35 +1140,6 @@ internal sealed class TestNode(string name, TestCase? test = null, bool selected
             {
                 selectionChanged?.Invoke(value);
                 parent?.UpdateCheckState(value ? 1 : -1);
-            }
-        }
-    }
-}
-
-internal sealed class CategoryChoice(string name, int mode, Action<int> changed) : Bindable
-{
-    private int selection = mode;
-    public string Name { get; } = name;
-    public bool Included
-    {
-        get => Mode == 1;
-        set { if (value || Included) Mode = value ? 1 : 0; }
-    }
-    public bool Excluded
-    {
-        get => Mode == 2;
-        set { if (value || Excluded) Mode = value ? 2 : 0; }
-    }
-    public int Mode
-    {
-        get => selection;
-        set
-        {
-            if (value is >= 0 and <= 2 && Set(ref selection, value))
-            {
-                Notify(nameof(Included));
-                Notify(nameof(Excluded));
-                changed(value);
             }
         }
     }

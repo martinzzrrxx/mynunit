@@ -1,0 +1,204 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:MyNUnit.Desktop"
+             x:Class="MyNUnit.Desktop.CategoryPanel" x:DataType="local:Workspace">
+    <UserControl.Styles>
+        <Style Selector="Button.tab">
+            <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
+            <Setter Property="BorderThickness" Value="0,0,0,2" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="8,2" />
+        </Style>
+        <Style Selector="Button.tab.current">
+            <Setter Property="Foreground" Value="{DynamicResource ActiveText}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ActiveText}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="25" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="Border.included">
+            <Setter Property="Background" Value="{DynamicResource SuccessBadgeBackground}" />
+        </Style>
+        <Style Selector="Border.excluded">
+            <Setter Property="Background" Value="{DynamicResource ErrorSurface}" />
+        </Style>
+        <Style Selector="Button.star">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
+            <Setter Property="Content" Value="☆" />
+        </Style>
+        <Style Selector="Button.star.pinned">
+            <Setter Property="Foreground" Value="#F5A400" />
+            <Setter Property="Content" Value="★" />
+        </Style>
+        <Style Selector="Button.mode">
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Background" Value="{DynamicResource PanelBackground}" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource MutedText}" />
+        </Style>
+        <Style Selector="Button.mode.included, Button.mode.excluded">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.mode.included">
+            <Setter Property="Background" Value="#059653" />
+        </Style>
+        <Style Selector="Button.mode.excluded">
+            <Setter Property="Background" Value="#DC3545" />
+        </Style>
+        <Style Selector="ListBox.rule Button.mode">
+            <Setter Property="IsEnabled" Value="False" />
+        </Style>
+    </UserControl.Styles>
+    <Border Classes="island" Padding="9,6" IsEnabled="{Binding CanEdit}">
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" RowSpacing="3">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <TextBlock Classes="section" Text="Categories" />
+                    <Border Background="{DynamicResource SubtleSurface}" CornerRadius="5" Padding="5,0">
+                        <TextBlock Classes="muted" Text="{Binding Categories.Count}" VerticalAlignment="Center" />
+                    </Border>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button x:Name="RuleButton" Content="Rule…" Classes="flat link" Classes.active="{Binding HasAdvancedRule}"
+                            ToolTip.Tip="Edit advanced category rule">
+                        <Button.Flyout>
+                            <Flyout Placement="Top">
+                                <StackPanel Width="310" Spacing="6">
+                                    <TextBlock Classes="section" Text="Advanced rule" />
+                                    <TextBox Text="{Binding AdvancedRule, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
+                                             TextWrapping="Wrap" MinHeight="56" PlaceholderText="cat == Smoke &amp;&amp; cat != Slow" />
+                                    <TextBlock Classes="muted" Text="An advanced rule overrides the category choices." TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button Content="Presets ▾" Classes="flat">
+                        <Button.Flyout>
+                            <Flyout Placement="Top">
+                                <StackPanel Width="240" Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                        <ComboBox x:Name="PresetPicker" ItemsSource="{Binding Presets}"
+                                                  SelectedItem="{Binding SelectedPreset, Mode=TwoWay}"
+                                                  PlaceholderText="Choose a preset" HorizontalAlignment="Stretch">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="local:CategoryPreset">
+                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <Button Grid.Column="1" Classes="subtle" Content="Load" Click="ApplyPreset" IsEnabled="{Binding CanApplyPreset}" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                        <TextBox Text="{Binding PresetName, Mode=TwoWay}" PlaceholderText="Preset name" />
+                                        <Button Grid.Column="1" Classes="subtle" Content="Save" Click="SavePreset" />
+                                    </Grid>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button Classes="flat" Content="•••" ToolTip.Tip="Category options">
+                        <Button.Flyout>
+                            <MenuFlyout>
+                                <MenuItem Header="Search categories" InputGesture="Ctrl+Shift+F" Click="SearchCategories" />
+                                <MenuItem Header="Clear included" Click="ClearIncluded" />
+                                <MenuItem Header="Clear excluded" Click="ClearExcluded" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+            </Grid>
+            <TextBox Grid.Row="1" x:Name="CategorySearchBox" PlaceholderText="Search categories…"
+                     Text="{Binding CategorySearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     ToolTip.Tip="Search categories (Ctrl+Shift+F)" KeyDown="SearchKeyDown" Padding="5,2" Height="27" MinHeight="0">
+                <TextBox.InnerLeftContent>
+                    <Path Margin="8,0,0,0" VerticalAlignment="Center" Stroke="{DynamicResource MutedText}" StrokeThickness="1.4"
+                          Data="M11 6 A5 5 0 1 1 1 6 A5 5 0 1 1 11 6 M10 10 L14 14" />
+                </TextBox.InnerLeftContent>
+                <TextBox.InnerRightContent>
+                    <Button Classes="flat" Content="✕" ToolTip.Tip="Clear search (Esc)" Click="ClearSearch" IsVisible="{Binding HasCategorySearch}" />
+                </TextBox.InnerRightContent>
+            </TextBox>
+            <Border Grid.Row="2" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,0,0,1">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Classes="flat tab" Classes.current="{Binding AllCategories}" Click="ShowAll" Content="{Binding Categories.Count, StringFormat='All  {0}'}" />
+                    <Button Classes="flat tab" Classes.current="{Binding IncludedCategories}" Click="ShowIncluded" Content="{Binding IncludedCount, StringFormat='Included  {0}'}" />
+                    <Button Classes="flat tab" Classes.current="{Binding ExcludedCategories}" Click="ShowExcluded" Content="{Binding ExcludedCount, StringFormat='Excluded  {0}'}" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Row="3" Background="{DynamicResource SubtleSurface}" CornerRadius="4" Padding="7,0,12,0">
+                <Grid ColumnDefinitions="*,56,35,35">
+                    <TextBlock Text="Category" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="flat" MinHeight="21" Padding="2,0" Content="{Binding TestsHeading}" Click="SortTests"
+                            ToolTip.Tip="Sort by test count, then return to alphabetical order" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Column="2" Text="In" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Text="Out" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+            <TextBlock Grid.Row="4" Text="{Binding FilterError}" Foreground="{DynamicResource ErrorText}" TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding FilterError}" IsVisible="{Binding HasFilterError}" />
+            <ListBox Grid.Row="5" Background="Transparent" BorderThickness="0" Padding="0" Classes.rule="{Binding HasAdvancedRule}"
+                     ScrollViewer.VerticalScrollBarVisibility="Visible" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ItemsSource="{Binding VisibleCategories}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="local:CategoryChoice">
+                        <Border Classes.included="{Binding Included}" Classes.excluded="{Binding Excluded}" CornerRadius="3"
+                                BorderBrush="{DynamicResource RowDivider}" BorderThickness="0,0,0,1" ContextRequested="OpenMenu">
+                            <Grid ColumnDefinitions="25,*,56,35,35" Height="24">
+                                <Button Classes="flat star" Classes.pinned="{Binding Favorite}" Click="Favorite" ToolTip.Tip="Toggle favorite"
+                                        AutomationProperties.Name="{Binding Name, StringFormat='Favorite {0}'}" />
+                                <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding Name}"><Run Text="{Binding Before}"/><Run Text="{Binding Highlight}" Background="{DynamicResource CategoryMatch}"/><Run Text="{Binding After}"/></TextBlock>
+                                <TextBlock Grid.Column="2" Text="{Binding TestCount, StringFormat='{}{0:N0}'}" HorizontalAlignment="Right" Margin="0,0,4,0" VerticalAlignment="Center" />
+                                <Button Grid.Column="3" Classes="mode" Classes.included="{Binding Included}" Click="Include"
+                                        AutomationProperties.Name="{Binding Name, StringFormat='Include {0}'}" ToolTip.Tip="Toggle inclusion">
+                                    <PathIcon Width="10" Height="10" Data="M4 0 H6 V4 H10 V6 H6 V10 H4 V6 H0 V4 H4 Z" />
+                                </Button>
+                                <Button Grid.Column="4" Classes="mode" Classes.excluded="{Binding Excluded}" Click="Exclude"
+                                        AutomationProperties.Name="{Binding Name, StringFormat='Exclude {0}'}" ToolTip.Tip="Toggle exclusion">
+                                    <PathIcon Width="10" Height="2" Data="M0 0 H10 V2 H0 Z" />
+                                </Button>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Grid.Row="5" Classes="muted" Text="No matching categories" IsVisible="{Binding NoCategories}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Border Grid.Row="6" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,1,0,0" Padding="0,2,0,0">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <Button Classes="flat" IsVisible="{Binding !HasAdvancedRule}" ToolTip.Tip="Match included categories">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Match: Any ▾" IsVisible="{Binding !MatchAll}" />
+                            <TextBlock Text="Match: All ▾" IsVisible="{Binding MatchAll}" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <MenuFlyout>
+                                <MenuItem Header="Any" Click="MatchAny" />
+                                <MenuItem Header="All" Click="MatchAll" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button Classes="flat link" Content="Rule active ×" IsVisible="{Binding HasAdvancedRule}" Click="RemoveRule" ToolTip.Tip="Remove rule and restore category choices" />
+                    <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                        <Button Classes="flat link" Content="Clear included" IsVisible="{Binding IncludedCategories}" Click="ClearIncluded" />
+                        <Button Classes="flat link" Content="Clear excluded" IsVisible="{Binding ExcludedCategories}" Click="ClearExcluded" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Classes="flat link" Content="Clear filters" Click="ClearCategoryFilters" />
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

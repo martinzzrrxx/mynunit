@@ -30,7 +30,9 @@ dotnet run --project src/MyNUnit.Desktop
 
 应用按程序集自动保存搜索词、Category 的包含与排除、匹配方式、高级规则和勾选的测试。启动时会重新打开最近成功加载的程序集，发现用例后恢复上次的选择。点击运行按钮才会执行测试。**Recent files** 可切换到其他最近打开的程序集并恢复相应的选择。
 
-Category filters 中的 **Presets…** 可以按名称保存和加载包含、排除、匹配方式和高级规则。源码路径映射在点击 **Apply mapping** 后保存。在 Windows 上，这些设置放在 `%LOCALAPPDATA%\MyNUnit\settings.json`。
+在 **Categories** 中按 **Ctrl+Shift+F** 搜索分类，按 **Esc** 清空搜索。搜索和 **All / Included / Excluded** 标签只改变分类列表，不影响测试范围。点击星标可按程序集收藏置顶，点击 **Tests** 可按整个程序集中的测试数排序。
+
+点击 **+ / −** 包含或排除分类，再点一次取消。**Match** 控制是否需要匹配所有已包含的分类。**Rule…** 中的高级规则优先，点击 **Rule active ×** 返回普通筛选。**Presets** 可以按名称保存和加载包含、排除、匹配方式和高级规则。源码路径映射在点击 **Apply mapping** 后保存。在 Windows 上，这些设置放在 `%LOCALAPPDATA%\MyNUnit\settings.json`。
 
 关闭窗口时会保存窗口大小、最大化状态和三条分隔线的比例，下次启动时恢复。右侧分隔线在测试详情与源码预览之间分配空间。
 

@@ -7,6 +7,7 @@ internal sealed record CategoryPreset(string Name, bool MatchAll, string Advance
 internal sealed record AssemblySelection(string Search, bool MatchAll, string AdvancedRule,
     string[] Include, string[] Exclude, string[] CheckedTests)
 {
+    public string[] Favorites { get; init; } = [];
     public static AssemblySelection Empty { get; } = new("", false, "", [], [], []);
 }
 
