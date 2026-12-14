@@ -20,6 +20,13 @@ internal sealed partial class MainWindow : Window
         this.workspace = workspace;
         InitializeComponent();
         DataContext = workspace;
+        // Select the frame before the text control captures the pointer for dragging.
+        StackFrames.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (e.Source is SelectableTextBlock { DataContext: SourceFrame frame } &&
+                e.GetCurrentPoint(StackFrames).Properties.IsLeftButtonPressed)
+                StackFrames.SelectedItem = frame;
+        }, RoutingStrategies.Tunnel);
         InitializeProgress();
         RestoreWindowLayout(workspace.WindowLayout);
         normalWindowSize = new Size(Width, Height);

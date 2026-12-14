@@ -330,11 +330,11 @@
                                 </Grid.RowDefinitions>
                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="14,12,14,6" IsVisible="{Binding HasSelectedTest}">
                                     <local:OutcomeIcon Outcome="{Binding SelectedOutcome}" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Classes="section" FontSize="13.5" Text="{Binding SelectedTitle}"
+                                    <SelectableTextBlock Grid.Column="1" Classes="section" FontSize="13.5" x:Name="TestTitle" Text="{Binding SelectedTitle}"
                                                TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding SelectedTitle}" />
                                     <Border Grid.Column="2" Classes="durationPill" VerticalAlignment="Center"
                                             IsVisible="{Binding SelectedDuration, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                                        <TextBlock Classes="muted" Text="{Binding SelectedDuration}" FontSize="11"
+                                        <SelectableTextBlock Classes="muted" Text="{Binding SelectedDuration}" FontSize="11"
                                                    FontFamily="Cascadia Code, Consolas, Menlo, monospace" />
                                     </Border>
                                 </Grid>
@@ -344,14 +344,14 @@
                                                 BorderThickness="1" CornerRadius="7" ClipToBounds="True" IsVisible="{Binding HasFailure}">
                                             <Grid ColumnDefinitions="3,*">
                                                 <Border Background="{DynamicResource ErrorAccent}" />
-                                                <TextBox x:Name="FailureDetails" Grid.Column="1" Text="{Binding FailureSummary, Mode=OneWay}" IsReadOnly="True"
+                                                <TextBox x:Name="FailureDetails" Grid.Column="1" Text="{Binding SelectedDetail, Mode=OneWay}" IsReadOnly="True"
                                                          TextWrapping="Wrap" FontFamily="Cascadia Code, Consolas, Menlo, monospace" FontSize="12"
                                                          AcceptsReturn="True" Foreground="{DynamicResource ErrorText}"
                                                          Background="Transparent" BorderThickness="0" Padding="12,9" MinHeight="0" />
                                             </Grid>
                                         </Border>
                                         <StackPanel Spacing="4" IsVisible="{Binding Source.HasFrames}">
-                                            <TextBlock Classes="section" Text="Stack trace" />
+                                            <SelectableTextBlock Classes="section" Text="Stack trace" />
                                             <ListBox x:Name="StackFrames" ItemsSource="{Binding Source.Frames}"
                                                      SelectedItem="{Binding Source.SelectedFrame, Mode=TwoWay}" Background="Transparent"
                                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -373,32 +373,17 @@
                                                 <ListBox.ItemTemplate>
                                                     <DataTemplate x:DataType="local:SourceFrame">
                                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                                            <TextBlock Text="{Binding Method, StringFormat='at {0}'}"
+                                                            <SelectableTextBlock Text="{Binding Method, StringFormat='at {0}'}"
                                                                        FontFamily="Cascadia Code, Consolas, Menlo, monospace" FontSize="12"
                                                                        VerticalAlignment="Center" ToolTip.Tip="{Binding Method}"
                                                                        TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Grid.Column="1" Text="{Binding Label}" Foreground="{DynamicResource ActiveText}"
+                                                            <SelectableTextBlock Grid.Column="1" Text="{Binding Label}" Foreground="{DynamicResource ActiveText}"
                                                                        TextDecorations="Underline" MaxWidth="200" TextTrimming="CharacterEllipsis"
                                                                        VerticalAlignment="Center" FontSize="12" ToolTip.Tip="{Binding BuildPath}" />
                                                         </Grid>
                                                     </DataTemplate>
                                                 </ListBox.ItemTemplate>
                                             </ListBox>
-                                        </StackPanel>
-                                        <StackPanel IsVisible="{Binding HasFailure}" Spacing="6">
-                                            <ToggleButton x:Name="ShowFullDetails" Classes="disclosure">
-                                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                                    <TextBlock Text="▸" IsVisible="{Binding !#ShowFullDetails.IsChecked}" VerticalAlignment="Center" />
-                                                    <TextBlock Text="▾" IsVisible="{Binding #ShowFullDetails.IsChecked}" VerticalAlignment="Center" />
-                                                    <TextBlock Text="Full details and output" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </ToggleButton>
-                                            <Border Background="{DynamicResource SourceBackground}" BorderBrush="{DynamicResource PanelDivider}"
-                                                    BorderThickness="1" CornerRadius="6" Padding="10,8"
-                                                    IsVisible="{Binding #ShowFullDetails.IsChecked}">
-                                                <SelectableTextBlock Text="{Binding SelectedDetail}" TextWrapping="Wrap"
-                                                                     FontFamily="Cascadia Code, Consolas, Menlo, monospace" FontSize="12" />
-                                            </Border>
                                         </StackPanel>
                                         <SelectableTextBlock Text="{Binding SelectedDetail}" IsVisible="{Binding !HasFailure}"
                                                              TextWrapping="Wrap" FontFamily="Cascadia Code, Consolas, Menlo, monospace" FontSize="12" />
@@ -415,11 +400,11 @@
                                         <Grid ColumnDefinitions="Auto,Auto,*" Margin="12,0,0,0" ColumnSpacing="8">
                                             <Border Background="{DynamicResource PrimaryButtonBackground}" CornerRadius="4" VerticalAlignment="Center"
                                                     IsVisible="{Binding Source.IsCSharp}" Padding="6,2">
-                                                <TextBlock Text="C#" Foreground="White" FontWeight="SemiBold" FontSize="10.5" />
+                                                <SelectableTextBlock Text="C#" Foreground="White" FontWeight="SemiBold" FontSize="10.5" />
                                             </Border>
-                                            <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding Source.FileName}" TextTrimming="CharacterEllipsis"
+                                            <SelectableTextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding Source.FileName}" TextTrimming="CharacterEllipsis"
                                                        VerticalAlignment="Center" ToolTip.Tip="{Binding Source.Message}" />
-                                            <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Source.Message}" TextTrimming="CharacterEllipsis"
+                                            <SelectableTextBlock Grid.Column="2" Classes="muted" x:Name="SourcePath" Text="{Binding Source.Message}" TextTrimming="CharacterEllipsis"
                                                        FontSize="11.5" VerticalAlignment="Center" ToolTip.Tip="{Binding Source.Message}" />
                                         </Grid>
                                         <Button Grid.Column="1" Classes="subtle" Content="Open source ↗" IsEnabled="{Binding Source.CanOpen}"
@@ -438,31 +423,34 @@
                                     </Grid>
                                     <Border x:Name="SourceViewport" Grid.Row="1" Background="{DynamicResource SourceBackground}">
                                         <ScrollViewer HorizontalScrollBarVisibility="Auto">
-                                            <ItemsControl ItemsSource="{Binding Source.Lines}" Padding="0,4">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="local:SourceLine">
-                                                        <Border Classes.sourceTarget="{Binding IsTarget}" BorderThickness="3,0,0,0" BorderBrush="Transparent"
-                                                                Padding="6,2.5" AttachedToVisualTree="SourceLineAttached">
-                                                            <Border.Styles>
-                                                                <Style Selector="Border.sourceTarget">
-                                                                    <Setter Property="Background" Value="{DynamicResource SourceHighlight}" />
-                                                                    <Setter Property="BorderBrush" Value="{DynamicResource SourceHighlightAccent}" />
-                                                                </Style>
-                                                            </Border.Styles>
-                                                            <StackPanel Orientation="Horizontal" Spacing="0">
-                                                                <Ellipse Width="6" Height="6" Fill="{DynamicResource ErrorAccent}"
-                                                                         Opacity="{Binding MarkerOpacity}" Margin="2,0,6,0" VerticalAlignment="Center" />
-                                                                <TextBlock Text="{Binding Number}" Width="34" TextAlignment="Right"
-                                                                           Classes="muted" FontFamily="Cascadia Code, Consolas, Menlo, monospace"
-                                                                           FontSize="12" Margin="0,0,10,0" VerticalAlignment="Center" />
-                                                                <Border Width="1" Background="{DynamicResource GutterDivider}" Margin="0,-3,12,-3" />
-                                                                <local:CodeLine Line="{Binding}" FontFamily="Cascadia Code, Consolas, Menlo, monospace"
-                                                                                FontSize="12" VerticalAlignment="Center" />
-                                                            </StackPanel>
-                                                        </Border>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
+                                            <Grid Margin="0,4">
+                                                <ItemsControl ItemsSource="{Binding Source.Lines}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="local:SourceLine">
+                                                            <Border Classes.sourceTarget="{Binding IsTarget}" BorderThickness="3,0,0,0" BorderBrush="Transparent"
+                                                                    Height="20" Padding="6,0" AttachedToVisualTree="SourceLineAttached">
+                                                                <Border.Styles>
+                                                                    <Style Selector="Border.sourceTarget">
+                                                                        <Setter Property="Background" Value="{DynamicResource SourceHighlight}" />
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource SourceHighlightAccent}" />
+                                                                    </Style>
+                                                                </Border.Styles>
+                                                                <StackPanel Orientation="Horizontal" Spacing="0">
+                                                                    <Ellipse Width="6" Height="6" Fill="{DynamicResource ErrorAccent}"
+                                                                             Opacity="{Binding MarkerOpacity}" Margin="2,0,6,0" VerticalAlignment="Center" />
+                                                                    <SelectableTextBlock Text="{Binding Number}" Width="34" TextAlignment="Right"
+                                                                               Classes="muted" FontFamily="Cascadia Code, Consolas, Menlo, monospace"
+                                                                               FontSize="12" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                                                    <Border Width="1" Background="{DynamicResource GutterDivider}" Margin="0,0,12,0" />
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <local:CodePreview x:Name="SourceCode" Lines="{Binding Source.Lines}" Margin="80,0,10,0"
+                                                                   FontFamily="Cascadia Code, Consolas, Menlo, monospace"
+                                                                   FontSize="12" LineHeight="20" TextWrapping="NoWrap" />
+                                            </Grid>
                                         </ScrollViewer>
                                     </Border>
                                 </Grid>
@@ -479,39 +467,39 @@
                              Margin="190,7,12,0" IsVisible="{Binding Progress.IsVisible}">
                         <StackPanel x:Name="RunTotals" Orientation="Horizontal" Spacing="6">
                             <StackPanel.Styles>
-                                <Style Selector="StackPanel.compact TextBlock.outcomeLabel">
+                                <Style Selector="StackPanel.compact SelectableTextBlock.outcomeLabel">
                                     <Setter Property="IsVisible" Value="False" />
                                 </Style>
                             </StackPanel.Styles>
                             <Border Classes="pill pillSuccess">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <local:OutcomeIcon Outcome="Passed" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding Progress.Passed}" Foreground="{DynamicResource SuccessText}"
+                                    <SelectableTextBlock Text="{Binding Progress.Passed}" Foreground="{DynamicResource SuccessText}"
                                                FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" ToolTip.Tip="Passed" />
-                                    <TextBlock Classes="outcomeLabel" Text="passed" Foreground="{DynamicResource SuccessText}"
+                                    <SelectableTextBlock Classes="outcomeLabel" Text="passed" Foreground="{DynamicResource SuccessText}"
                                                FontSize="11.5" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Border>
                             <Border Classes="pill pillError">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <local:OutcomeIcon Outcome="Failed" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding Progress.Failed}" Foreground="{DynamicResource ErrorText}"
+                                    <SelectableTextBlock Text="{Binding Progress.Failed}" Foreground="{DynamicResource ErrorText}"
                                                FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" ToolTip.Tip="Failed" />
-                                    <TextBlock Classes="outcomeLabel" Text="failed" Foreground="{DynamicResource ErrorText}"
+                                    <SelectableTextBlock Classes="outcomeLabel" Text="failed" Foreground="{DynamicResource ErrorText}"
                                                FontSize="11.5" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Border>
                             <Border Classes="pill pillSkipped">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <local:OutcomeIcon Outcome="Skipped" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding Progress.Skipped}" Foreground="{DynamicResource SkippedText}"
+                                    <SelectableTextBlock Text="{Binding Progress.Skipped}" Foreground="{DynamicResource SkippedText}"
                                                FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" ToolTip.Tip="Skipped" />
-                                    <TextBlock Classes="outcomeLabel" Text="skipped" Foreground="{DynamicResource SkippedText}"
+                                    <SelectableTextBlock Classes="outcomeLabel" Text="skipped" Foreground="{DynamicResource SkippedText}"
                                                FontSize="11.5" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Border>
                             <Border Classes="pill durationPill" IsVisible="{Binding Progress.HasOther}">
-                                <TextBlock Text="{Binding Progress.Other, StringFormat='{}{0} other'}"
+                                <SelectableTextBlock Text="{Binding Progress.Other, StringFormat='{}{0} other'}"
                                            FontSize="11.5" VerticalAlignment="Center" />
                             </Border>
                         </StackPanel>

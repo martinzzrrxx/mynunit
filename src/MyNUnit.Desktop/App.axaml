@@ -281,24 +281,6 @@
             <Setter Property="BorderBrush" Value="{DynamicResource PanelDivider}" />
         </Style>
 
-        <Style Selector="ToggleButton.disclosure">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Foreground" Value="{DynamicResource ActiveText}" />
-            <Setter Property="CornerRadius" Value="5" />
-            <Setter Property="Padding" Value="6,3" />
-            <Setter Property="MinHeight" Value="24" />
-            <Setter Property="FontSize" Value="12" />
-        </Style>
-        <Style Selector="ToggleButton.disclosure:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource SubtleSurface}" />
-            <Setter Property="Foreground" Value="{DynamicResource ActiveText}" />
-        </Style>
-        <Style Selector="ToggleButton.disclosure:checked /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource SelectionFill}" />
-            <Setter Property="Foreground" Value="{DynamicResource ActiveText}" />
-        </Style>
-
         <Style Selector="TextBox">
             <Setter Property="FontSize" Value="12" />
             <Setter Property="MinHeight" Value="30" />
@@ -337,10 +319,10 @@
             <Setter Property="Padding" Value="0" />
         </Style>
 
-        <Style Selector="TextBlock.muted">
+        <Style Selector=":is(TextBlock).muted">
             <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
         </Style>
-        <Style Selector="TextBlock.section">
+        <Style Selector=":is(TextBlock).section">
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>

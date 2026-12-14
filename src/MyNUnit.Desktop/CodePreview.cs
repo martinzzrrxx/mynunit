@@ -6,45 +6,60 @@ using Avalonia.Markup.Xaml.MarkupExtensions;
 
 namespace MyNUnit.Desktop;
 
-internal sealed partial class CodeLine : SelectableTextBlock
+internal sealed partial class CodePreview : SelectableTextBlock
 {
-    public static readonly StyledProperty<SourceLine?> LineProperty =
-        AvaloniaProperty.Register<CodeLine, SourceLine?>(nameof(Line));
+    protected override Type StyleKeyOverride => typeof(SelectableTextBlock);
 
-    public SourceLine? Line
+    public static readonly StyledProperty<IReadOnlyList<SourceLine>?> LinesProperty =
+        AvaloniaProperty.Register<CodePreview, IReadOnlyList<SourceLine>?>(nameof(Lines));
+
+    public IReadOnlyList<SourceLine>? Lines
     {
-        get => GetValue(LineProperty);
-        set => SetValue(LineProperty, value);
+        get => GetValue(LinesProperty);
+        set => SetValue(LinesProperty, value);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property != LineProperty)
+        if (change.Property != LinesProperty)
             return;
 
-        Inlines = new InlineCollection();
-        if (Line is not { } line)
-            return;
+        SelectionStart = SelectionEnd = 0;
+        var content = new InlineCollection();
+        if (Lines is { } lines)
+        {
+            for (var i = 0; i < lines.Count; i++)
+            {
+                if (i > 0)
+                    content.Add(new Run("\n"));
+                AppendLine(content, lines[i]);
+            }
+        }
+        Inlines = content;
+    }
+
+    private static void AppendLine(InlineCollection content, SourceLine line)
+    {
         var offset = 0;
         if (line.IsCSharp)
         {
             foreach (Match token in Tokens().Matches(line.Text))
             {
                 if (token.Index > offset)
-                    Inlines.Add(new Run(line.Text[offset..token.Index]));
+                    content.Add(new Run(line.Text[offset..token.Index]));
                 var run = new Run(token.Value);
                 var resource = token.Groups["comment"].Success ? "CodeComment" :
                     token.Groups["literal"].Success ? "CodeString" :
                     token.Groups["number"].Success ? "CodeNumber" :
                     token.Groups["keyword"].Success ? "CodeKeyword" : "CodeType";
                 run.Bind(TextElement.ForegroundProperty, new DynamicResourceExtension(resource));
-                Inlines.Add(run);
+                content.Add(run);
                 offset = token.Index + token.Length;
             }
         }
         if (offset < line.Text.Length)
-            Inlines.Add(new Run(line.Text[offset..]));
+            content.Add(new Run(line.Text[offset..]));
     }
 
     [GeneratedRegex("""

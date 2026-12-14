@@ -225,7 +225,6 @@ internal sealed class Workspace : Bindable
     public string SelectedOutcome => selectedRunTile?.Outcome ?? SelectedNode?.Outcome ?? "";
     public string SelectedDuration => selectedRunTile?.Duration ?? SelectedNode?.Duration ?? "";
     public bool HasFailure => SelectedResult is { } result && IsFailed(result);
-    public string FailureSummary => SelectedResult is { } result ? ResultMessage(result) : "";
     public bool HasSelectedTest => selectedRunTile is not null || SelectedNode?.IsTest == true;
 
     public void SelectRunTile(RunTile tile)
@@ -253,10 +252,18 @@ internal sealed class Workspace : Bindable
             if (fullName is null)
                 return "Select a test case to view its categories, outcome and output.";
 
-            var text = new StringBuilder(fullName);
+            var result = SelectedResult;
+            var failed = result is not null && IsFailed(result);
+            var text = new StringBuilder();
+            if (failed)
+            {
+                var message = ResultMessage(result!);
+                if (message.Length > 0)
+                    text.AppendLine(message).AppendLine();
+            }
+            text.Append(fullName);
             if (test is not null && test.Categories.Count > 0)
                 text.AppendLine().Append("Categories: ").AppendJoin(", ", test.Categories.Order());
-            var result = tile is null ? results.GetValueOrDefault(fullName) : tile.Result;
             if (result is null)
             {
                 var runningId = tile is null ? startedTests.GetValueOrDefault(fullName) : tile.Id;
@@ -273,7 +280,8 @@ internal sealed class Workspace : Bindable
             var duration = FormatTestDuration(result);
             if (duration.Length > 0)
                 text.Append(" · ").Append(duration);
-            Append(ResultMessage(result));
+            if (!failed)
+                Append(ResultMessage(result));
             Append(FailureStack(result));
             Append(result.Element("output")?.Value);
             if ((string?)result.Attribute("id") is { } id && testOutput.TryGetValue(id, out var output))
@@ -906,7 +914,6 @@ internal sealed class Workspace : Bindable
         Notify(nameof(SelectedOutcome));
         Notify(nameof(SelectedDuration));
         Notify(nameof(HasFailure));
-        Notify(nameof(FailureSummary));
         Source.SetStack(SelectedResult is { } result ? FailureStack(result) : null);
     }
 

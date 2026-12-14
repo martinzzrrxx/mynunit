@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -293,11 +294,43 @@ await session.Dispatch<int>(async () =>
         await workspace.RunMatchedAsync();
         var detail = window.FindControl<TextBox>("FailureDetails")?.Text ?? "";
         Require(failure.Outcome == "Failed" && detail.Contains(message, StringComparison.Ordinal), "The failure detail was not shown.");
+        Require(detail == workspace.SelectedDetail && detail.Contains(failure.Duration, StringComparison.Ordinal) &&
+            detail.IndexOf(message, StringComparison.Ordinal) < detail.IndexOf(failure.Case!.FullName, StringComparison.Ordinal) &&
+            detail.Contains("RunnerSamples.cs", StringComparison.Ordinal), "The top error panel did not show the full failure and stack.");
         Require(!expectCode || detail.Contains("Error code: 12345", StringComparison.Ordinal),
             "The failure detail did not contain the legacy error code.");
         Require(failure.Duration.Length > 0 && workspace.Progress.Completed == workspace.Progress.Total,
             "A failed result did not count toward progress or report its duration.");
         Require(workspace.Source.Lines.Any(line => line.IsTarget), "The source preview did not load the failed line.");
+        Dispatcher.UIThread.RunJobs();
+        var title = window.FindControl<SelectableTextBlock>("TestTitle")!;
+        var pathLabel = window.FindControl<SelectableTextBlock>("SourcePath")!;
+        var code = window.FindControl<CodePreview>("SourceCode")!;
+        title.SelectAll();
+        pathLabel.SelectAll();
+        code.SelectAll();
+        Require(title.SelectedText == workspace.SelectedTitle && pathLabel.SelectedText == workspace.Source.Message,
+            "Selecting the full test title or source path lost text.");
+        Require(code.SelectedText?.ReplaceLineEndings("\n") == string.Join("\n", workspace.Source.Lines.Select(line => line.Text)),
+            "Selecting source code lost lines or included gutter text.");
+        var viewport = window.FindControl<Border>("SourceViewport")!;
+        var top = viewport.TranslatePoint(default, code)!.Value.Y;
+        var firstLine = Math.Max(0, (int)Math.Ceiling(top / code.LineHeight));
+        var start = code.TranslatePoint(new Point(1, (firstLine + 0.5) * code.LineHeight), window)!.Value;
+        var end = start + new Vector(30, 2 * code.LineHeight);
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+        window.MouseUp(end, MouseButton.Left);
+        window.KeyPress(Key.C, RawInputModifiers.Control, PhysicalKey.C, "c");
+        window.KeyRelease(Key.C, RawInputModifiers.Control, PhysicalKey.C, "c");
+        var copied = (await window.Clipboard!.TryGetTextAsync())?.ReplaceLineEndings("\n");
+        Require(copied == code.SelectedText?.ReplaceLineEndings("\n") && copied?.TrimEnd('\n').Split('\n').Length == 3 &&
+            copied.Split('\n')[1] == workspace.Source.Lines[firstLine + 1].Text,
+            "Dragging across source lines and copying did not preserve the selected code.");
+        var frameText = window.FindControl<ListBox>("StackFrames")!.GetVisualDescendants().OfType<SelectableTextBlock>()
+            .First(block => block.DataContext is SourceFrame && block.Text?.StartsWith("at ", StringComparison.Ordinal) == true);
+        frameText.SelectAll();
+        Require(frameText.SelectedText == frameText.Text, "Stack frame text was not selectable.");
         Require(workspace.Progress.Failed == 1 && workspace.Progress.Passed == 0 &&
             window.FindControl<ListBox>("StackFrames")?.SelectedItem is SourceFrame, "Failure counts or source selection missing.");
         var failureReport = XDocument.Parse(await Export(xml: true));
