@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
+using Avalonia.Collections;
 using Avalonia.Styling;
 using Avalonia.Threading;
 
@@ -18,7 +19,7 @@ internal sealed class Workspace : Bindable
     private readonly Dictionary<string, StringBuilder> testOutput = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RunnerErrorCode> failureCodes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> startedTests = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, TestNode> visibleTests = new(StringComparer.Ordinal);
+    private Dictionary<string, TestNode> visibleTests = new(StringComparer.Ordinal);
     private readonly StringBuilder runLog = new();
     private readonly DispatcherTimer refreshTimer;
     private readonly SettingsStore settingsStore;
@@ -138,6 +139,37 @@ internal sealed class Workspace : Bindable
     public IReadOnlyList<CategoryChoice> Categories { get; private set; } = [];
     public SourcePreview Source { get; } = new();
     public IReadOnlyList<TestNode> TestTree { get; private set; } = [];
+    public AvaloniaList<TestNode> ExplorerRows { get; private set; } = [];
+
+    // Flatten expanded branches so the viewport can recycle rows across group boundaries.
+    private static IEnumerable<TestNode> ExpandedRows(IEnumerable<TestNode> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            yield return node;
+            if (node.IsExpanded)
+                foreach (var child in ExpandedRows(node.Children))
+                    yield return child;
+        }
+    }
+
+    public void ToggleGroup(TestNode group)
+    {
+        var index = ExplorerRows.IndexOf(group);
+        if (index < 0 || group.IsTest)
+            return;
+        group.IsExpanded = !group.IsExpanded;
+        var start = index + 1;
+        if (group.IsExpanded)
+            ExplorerRows.InsertRange(start, ExpandedRows(group.Children).ToArray());
+        else
+        {
+            var end = start;
+            while (end < ExplorerRows.Count && ExplorerRows[end].Depth > group.Depth)
+                end++;
+            ExplorerRows.RemoveRange(start, end - start);
+        }
+    }
     public string Counts
     {
         get
@@ -297,21 +329,26 @@ internal sealed class Workspace : Bindable
         if (!completed || report is null)
             return false;
 
-        var newCatalog = await Task.Run(() => TestCatalog.Read(report), token);
+        var switching = !AssemblyPaths.Equals(loadedAssembly, path);
+        var saved = switching ? savedSelections.GetValueOrDefault(path) : null;
+        var selection = saved ?? (switching && loadedAssembly is not null ? AssemblySelection.Empty : CurrentSelection());
+        // The runner has exited. Results remain read-only until discovery releases the busy state.
+        var previousResults = switching ? null : results;
+        var (newCatalog, explorer) = await Task.Run(() =>
+        {
+            var tests = TestCatalog.Read(report);
+            token.ThrowIfCancellationRequested();
+            return (tests, BuildExplorer(tests, selection, previousResults, token));
+        }, token);
         token.ThrowIfCancellationRequested();
 
-        if (!AssemblyPaths.Equals(loadedAssembly, path))
+        if (switching)
         {
+            selectionSaveDue = null;
+            Set(ref search, selection.Search, nameof(Search));
+            SetCategoryFilters(selection.MatchAll, selection.AdvancedRule, selection.Include, selection.Exclude);
             checkedTests.Clear();
-            var selection = savedSelections.GetValueOrDefault(path);
-            if (selection is not null || loadedAssembly is not null)
-            {
-                selectionSaveDue = null;
-                selection ??= AssemblySelection.Empty;
-                Set(ref search, selection.Search, nameof(Search));
-                SetCategoryFilters(selection.MatchAll, selection.AdvancedRule, selection.Include, selection.Exclude);
-                checkedTests.UnionWith(selection.CheckedTests);
-            }
+            checkedTests.UnionWith(selection.CheckedTests);
             results.Clear();
             testOutput.Clear();
             startedTests.Clear();
@@ -330,7 +367,7 @@ internal sealed class Workspace : Bindable
         catalog = newCatalog;
         checkedTests.IntersectWith(catalog.Select(test => test.FullName));
         RefreshCategories();
-        ApplyFilter();
+        ShowExplorer(explorer);
         Status = $"Discovered {catalog.Length:N0} test cases.";
         SaveSettings(settings => settings with
         {
@@ -766,37 +803,48 @@ internal sealed class Workspace : Bindable
         }
     }
 
-    private void ApplyFilter()
+    private AssemblySelection CurrentSelection() =>
+        new(Search, MatchAll, AdvancedRule, CategoryNames(1), CategoryNames(2), checkedTests.ToArray());
+
+    private void ApplyFilter() => ShowExplorer(BuildExplorer(catalog, CurrentSelection(), results));
+
+    private sealed record Explorer(TestCase[] Matches, List<TestNode> Roots,
+        Dictionary<string, TestNode> Leaves, AvaloniaList<TestNode> Rows, string Error);
+
+    private Explorer BuildExplorer(TestCase[] tests, AssemblySelection selection,
+        Dictionary<string, XElement>? previousResults, CancellationToken token = default)
     {
-        Notify(nameof(HasAdvancedRule));
-        FilterError = "";
-        var query = Search.Trim();
+        var query = selection.Search.Trim();
+        var selected = selection.CheckedTests.ToHashSet(StringComparer.Ordinal);
+        TestCase[] filtered;
+        var error = "";
         try
         {
-            var include = CategoryNames(1);
-            var exclude = CategoryNames(2);
-            var filter = !HasAdvancedRule
-                ? new Func<TestCase, bool>(test => !exclude.Any(test.Categories.Contains) &&
-                    (include.Length == 0 || (MatchAll ? include.All(test.Categories.Contains) : include.Any(test.Categories.Contains))))
-                : new CategoryExpression(AdvancedRule).Parse();
-            matches = catalog.Where(test => test.FullName.Contains(query, StringComparison.OrdinalIgnoreCase) && filter(test))
+            var include = selection.Include;
+            var exclude = selection.Exclude;
+            var filter = string.IsNullOrWhiteSpace(selection.AdvancedRule)
+                ? new Func<TestCase, bool>(test => (exclude.Length == 0 || !exclude.Any(test.Categories.Contains)) &&
+                    (include.Length == 0 || (selection.MatchAll ? include.All(test.Categories.Contains) : include.Any(test.Categories.Contains))))
+                : new CategoryExpression(selection.AdvancedRule).Parse();
+            filtered = tests.Where(test => test.FullName.Contains(query, StringComparison.OrdinalIgnoreCase) && filter(test))
                 .ToArray();
         }
         catch (FormatException exception)
         {
-            matches = [];
-            FilterError = exception.Message;
+            filtered = [];
+            error = exception.Message;
         }
 
         var roots = new List<TestNode>();
         var groups = new Dictionary<string, TestNode>(StringComparer.Ordinal);
-        var revealMatches = query.Length > 0 && matches.Length <= 150;
-        visibleTests.Clear();
-        foreach (var test in matches)
+        var revealMatches = query.Length > 0 && filtered.Length <= 150;
+        var leaves = new Dictionary<string, TestNode>(filtered.Length, StringComparer.Ordinal);
+        foreach (var test in filtered)
         {
+            token.ThrowIfCancellationRequested();
             var siblings = roots;
             TestNode? parent = null;
-            var isChecked = checkedTests.Contains(test.FullName);
+            var isChecked = selected.Contains(test.FullName);
             foreach (var group in test.Groups)
             {
                 if (!groups.TryGetValue(group.Path, out var node))
@@ -819,16 +867,27 @@ internal sealed class Workspace : Bindable
                 if (!updatingGroup)
                     RefreshControls();
             }, parent);
-            if (results.TryGetValue(test.FullName, out var result))
+            if (previousResults is not null && previousResults.TryGetValue(test.FullName, out var result))
             {
                 leaf.Outcome = (string?)result.Attribute("result") ?? "";
                 leaf.Duration = FormatTestDuration(result);
             }
-            visibleTests[test.FullName] = leaf;
+            leaves[test.FullName] = leaf;
             siblings.Add(leaf);
         }
 
-        TestTree = roots;
+        return new(filtered, roots, leaves, new(ExpandedRows(roots)), error);
+    }
+
+    private void ShowExplorer(Explorer explorer)
+    {
+        matches = explorer.Matches;
+        visibleTests = explorer.Leaves;
+        TestTree = explorer.Roots;
+        ExplorerRows = explorer.Rows;
+        FilterError = explorer.Error;
+        Notify(nameof(HasAdvancedRule));
+        Notify(nameof(ExplorerRows));
         Notify(nameof(TestTree));
         RefreshControls();
     }
@@ -912,6 +971,9 @@ internal sealed class TestNode(string name, TestCase? test = null, bool selected
     private string duration = "";
     public string Name { get; } = name;
     public TestCase? Case { get; } = test;
+    public TestNode? Parent => parent;
+    public int Depth { get; } = (parent?.Depth ?? -1) + 1;
+    public Avalonia.Thickness Indent => new(Depth * 16, 0, 0, 0);
     public bool IsTest => Case is not null;
     public bool IsExpanded { get => isExpanded; set => Set(ref isExpanded, value); }
     public string Outcome
@@ -977,8 +1039,10 @@ internal sealed class TestNode(string name, TestCase? test = null, bool selected
 
     private void UpdateCheckState(int delta)
     {
+        var previous = CheckState;
         checkedCount += delta;
-        Notify(nameof(CheckState));
+        if (previous != CheckState)
+            Notify(nameof(CheckState));
         parent?.UpdateCheckState(delta);
     }
 

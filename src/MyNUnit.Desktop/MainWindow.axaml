@@ -136,22 +136,18 @@
                                 <PathIcon Width="13" Height="13" Data="M0 0 H16 V2 L10 9 V15 L6 13 V9 L0 2 Z M2 1.5 L7.5 8 V12 L8.5 12.5 V8 L14 1.5 Z" />
                             </Button>
                         </Grid>
-                        <TreeView x:Name="Tests" Grid.Row="2" ItemsSource="{Binding TestTree}"
-                                  ContextRequested="OpenTestMenu"
-                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                  SelectedItem="{Binding SelectedNode, Mode=TwoWay}">
-                            <TreeView.Styles>
-                                <Style Selector="TreeViewItem" x:DataType="local:TestNode">
-                                    <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
-                                    <Setter Property="MinHeight" Value="28" />
+                        <ListBox x:Name="Tests" Grid.Row="2" ItemsSource="{Binding ExplorerRows}" IsEnabled="{Binding !IsDiscovering}"
+                                 KeyDown="NavigateTestGroup"
+                                 ContextRequested="OpenTestMenu" Background="Transparent" BorderThickness="0"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 SelectedItem="{Binding SelectedNode, Mode=TwoWay}">
+                            <ListBox.Styles>
+                                <Style Selector="ListBoxItem">
+                                    <Setter Property="Height" Value="30" />
+                                    <Setter Property="MinHeight" Value="0" />
+                                    <Setter Property="Padding" Value="4,0" />
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                                     <Setter Property="CornerRadius" Value="6" />
-                                    <Setter Property="Margin" Value="0,1" />
-                                </Style>
-                                <Style Selector="TreeViewItem /template/ Border#PART_LayoutRoot">
-                                    <Setter Property="CornerRadius" Value="6" />
-                                </Style>
-                                <Style Selector="TreeViewItem:selected /template/ Border#PART_LayoutRoot">
-                                    <Setter Property="Background" Value="{DynamicResource SelectionFill}" />
                                 </Style>
                                 <Style Selector="TextBlock.group">
                                     <Setter Property="FontWeight" Value="SemiBold" />
@@ -162,29 +158,37 @@
                                 <Style Selector="Grid.failed > TextBlock">
                                     <Setter Property="Foreground" Value="{DynamicResource ErrorText}" />
                                 </Style>
-                            </TreeView.Styles>
-                            <TreeView.ItemTemplate>
-                                <TreeDataTemplate x:DataType="local:TestNode" ItemsSource="{Binding Children}">
-                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6" Background="Transparent" Tapped="ToggleTestGroup"
+                            </ListBox.Styles>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="local:TestNode">
+                                    <Grid Margin="{Binding Indent}" ColumnDefinitions="12,Auto,Auto,*,Auto" ColumnSpacing="6" Background="Transparent" Tapped="ToggleTestGroup"
                                           Classes.passed="{Binding AllPassed}" Classes.failed="{Binding HasFailures}">
-                                        <CheckBox Classes="cell" IsVisible="{Binding IsTest}" IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                        <PathIcon Width="9" Height="9" Data="M 2,0 L 7,5 L 2,10 L 0.6,8.6 L 4.2,5 L 0.6,1.4 Z"
+                                                  IsVisible="{Binding !IsTest}" Classes.expanded="{Binding IsExpanded}">
+                                            <PathIcon.Styles>
+                                                <Style Selector="PathIcon.expanded">
+                                                    <Setter Property="RenderTransform" Value="rotate(90deg)" />
+                                                </Style>
+                                            </PathIcon.Styles>
+                                        </PathIcon>
+                                        <CheckBox Grid.Column="1" Classes="cell" IsVisible="{Binding IsTest}" IsChecked="{Binding IsChecked, Mode=TwoWay}"
                                                   AutomationProperties.Name="{Binding Name}" />
-                                        <CheckBox Classes="cell" IsVisible="{Binding !IsTest}" IsChecked="{Binding CheckState, Mode=OneWay}"
+                                        <CheckBox Grid.Column="1" Classes="cell" IsVisible="{Binding !IsTest}" IsChecked="{Binding CheckState, Mode=OneWay}"
                                                   Click="CheckTestGroup" AutomationProperties.Name="{Binding Name}" />
-                                        <local:OutcomeIcon Grid.Column="1" IsVisible="{Binding ShowOutcomeIcon}" Outcome="{Binding Outcome}" />
-                                        <TextBlock Grid.Column="2" Text="{Binding Name}" Classes.group="{Binding !IsTest}" VerticalAlignment="Center"
+                                        <local:OutcomeIcon Grid.Column="2" IsVisible="{Binding ShowOutcomeIcon}" Outcome="{Binding Outcome}" />
+                                        <TextBlock Grid.Column="3" Text="{Binding Name}" Classes.group="{Binding !IsTest}" VerticalAlignment="Center"
                                                    TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-                                        <TextBlock Grid.Column="3" Classes="muted" Text="{Binding GroupCount}" IsVisible="{Binding !IsTest}"
+                                        <TextBlock Grid.Column="4" Classes="muted" Text="{Binding GroupCount}" IsVisible="{Binding !IsTest}"
                                                    ToolTip.Tip="Failed / total tests in this group under the current filters"
                                                    FontSize="11" VerticalAlignment="Center" Margin="4,0,6,0" />
-                                        <TextBlock Grid.Column="3" Classes="muted" Text="{Binding Duration}" FontSize="11"
+                                        <TextBlock Grid.Column="4" Classes="muted" Text="{Binding Duration}" FontSize="11"
                                                    FontFamily="Cascadia Code, Consolas, Menlo, monospace"
                                                    IsVisible="{Binding IsTest}" VerticalAlignment="Center" Margin="4,0,6,0"
                                                    ToolTip.Tip="{Binding Outcome}" />
                                     </Grid>
-                                </TreeDataTemplate>
-                            </TreeView.ItemTemplate>
-                        </TreeView>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
                     </Grid>
                 </Border>
 
@@ -244,26 +248,32 @@
                         </Border>
                         <TextBlock Grid.Row="2" Text="{Binding FilterError}" Foreground="{DynamicResource ErrorText}" TextWrapping="Wrap"
                                    IsVisible="{Binding HasFilterError}" />
-                        <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Visible">
-                            <ItemsControl ItemsSource="{Binding Categories}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="local:CategoryChoice">
-                                        <Border BorderBrush="{DynamicResource RowDivider}" BorderThickness="0,0,0,1" MinHeight="25" Padding="6,1">
-                                            <Grid ColumnDefinitions="*,64,64">
-                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                                           ToolTip.Tip="{Binding Name}" Margin="4,0" />
-                                                <CheckBox Grid.Column="1" Classes="cell" IsChecked="{Binding Included, Mode=TwoWay}"
-                                                          AutomationProperties.Name="{Binding Name, StringFormat='Include {0}'}"
-                                                          HorizontalAlignment="Center" />
-                                                <CheckBox Grid.Column="2" Classes="cell" IsChecked="{Binding Excluded, Mode=TwoWay}"
-                                                          AutomationProperties.Name="{Binding Name, StringFormat='Exclude {0}'}"
-                                                          HorizontalAlignment="Center" />
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
+                        <ListBox Grid.Row="3" Background="Transparent" BorderThickness="0" ScrollViewer.VerticalScrollBarVisibility="Visible"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding Categories}">
+                            <ListBox.Styles>
+                                <Style Selector="ListBoxItem">
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="MinHeight" Value="25" />
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                </Style>
+                            </ListBox.Styles>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="local:CategoryChoice">
+                                    <Border BorderBrush="{DynamicResource RowDivider}" BorderThickness="0,0,0,1" MinHeight="25" Padding="6,1">
+                                        <Grid ColumnDefinitions="*,64,64">
+                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                       ToolTip.Tip="{Binding Name}" Margin="4,0" />
+                                            <CheckBox Grid.Column="1" Classes="cell" IsChecked="{Binding Included, Mode=TwoWay}"
+                                                      AutomationProperties.Name="{Binding Name, StringFormat='Include {0}'}"
+                                                      HorizontalAlignment="Center" />
+                                            <CheckBox Grid.Column="2" Classes="cell" IsChecked="{Binding Excluded, Mode=TwoWay}"
+                                                      AutomationProperties.Name="{Binding Name, StringFormat='Exclude {0}'}"
+                                                      HorizontalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
                         <CheckBox Grid.Row="4" Content="Match all included" Margin="2,2,0,0" IsChecked="{Binding MatchAll}" />
                     </Grid>
                 </Border>

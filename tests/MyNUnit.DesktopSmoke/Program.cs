@@ -11,8 +11,8 @@ using MyNUnit.Desktop;
 using System.Text;
 using System.Xml.Linq;
 
-if (args.Length is < 1 or > 2)
-    throw new ArgumentException("Specify the modern sample DLL and, on Windows, the optional legacy sample DLL.");
+if (args.Length is < 1 or > 2 || args is ["--discover"])
+    throw new ArgumentException("Specify the modern sample DLL and, on Windows, the optional legacy sample DLL. Use --discover <DLL> for discovery only.");
 
 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 await using var session = HeadlessUnitTestSession.StartNew(typeof(SmokeAppBuilder));
@@ -27,6 +27,57 @@ await session.Dispatch<int>(async () =>
     window.Show();
     try
     {
+        if (args is ["--discover", var assembly])
+        {
+            await Task.Delay(200);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            long last = 0, maxGap = 0;
+            var pulse = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+            pulse.Tick += (_, _) =>
+            {
+                var now = clock.ElapsedMilliseconds;
+                maxGap = Math.Max(maxGap, now - last);
+                last = now;
+            };
+            pulse.Start();
+            workspace.AssemblyPath = assembly;
+            await workspace.DiscoverAsync();
+            Console.WriteLine($"{workspace.Status} in {clock.ElapsedMilliseconds} ms");
+            Require(workspace.CanRun, workspace.Status);
+            await Dispatcher.UIThread.InvokeAsync(() => window.UpdateLayout(), DispatcherPriority.Background);
+            var firstLayout = clock.ElapsedMilliseconds;
+            maxGap = Math.Max(maxGap, firstLayout - last);
+            pulse.Stop();
+            var tree = window.FindControl<ListBox>("Tests")!;
+            var rows = workspace.ExplorerRows;
+            var realized = tree.GetRealizedContainers().Count();
+            Console.WriteLine($"First layout {firstLayout} ms, max UI pulse gap {maxGap} ms, tree rows {realized}/{rows.Count}");
+            Require(realized > 0 && realized < 100, "Explorer created rows outside the viewport.");
+            var first = rows[0];
+            if (!first.IsTest)
+            {
+                var count = rows.Count;
+                workspace.ToggleGroup(first);
+                workspace.ToggleGroup(first);
+                Require(rows.Count == count, "Expansion changed the number of rows.");
+            }
+            tree.ScrollIntoView(rows.Count - 1);
+            await Task.Delay(100);
+            Require(tree.ContainerFromIndex(rows.Count - 1) is not null && tree.GetRealizedContainers().Count() < 100,
+                "Scrolling to the last row did not recycle containers.");
+            var test = FindCases(workspace.TestTree).Last();
+            test.IsChecked = true;
+            var searchStarted = clock.ElapsedMilliseconds;
+            workspace.Search = test.Case!.FullName;
+            window.UpdateLayout();
+            Require(FindCases(workspace.TestTree).Any(n => n.IsChecked), "Search lost a checked test.");
+            var clearStarted = clock.ElapsedMilliseconds;
+            workspace.Search = "";
+            window.UpdateLayout();
+            Console.WriteLine($"Search {clearStarted - searchStarted} ms, clear {clock.ElapsedMilliseconds - clearStarted} ms");
+            Require(workspace.CanRunCheckedMatches, "Clearing search lost the checked selection.");
+            return 0;
+        }
         VerifyTheme();
         await VerifyProcessUsage();
         await VerifySuite(args[0], "WritesAllOutput", "FailsWithSourceLocation", "sample failure",
@@ -114,14 +165,15 @@ await session.Dispatch<int>(async () =>
         Require(workspace.RunnerRuntime.StartsWith(expectCode ? ".NET Framework" : ".NET ", StringComparison.Ordinal),
             $"Unexpected runtime label {workspace.RunnerRuntime}.");
 
-        var tree = window.FindControl<TreeView>("Tests")!;
+        var tree = window.FindControl<ListBox>("Tests")!;
         if (!expectCode)
         {
             workspace.AdvancedRule = "(cat == Network && cat != Quarantined) || cat == ErrorCodes || cat == SetupFailure";
             var parent = workspace.TestTree.Single();
             while (parent.Children.Count == 1)
                 parent = parent.Children.Single();
-            parent.IsExpanded = true;
+            if (!parent.IsExpanded)
+                workspace.ToggleGroup(parent);
             var groups = parent.Children.Where(group => group.Name is "RunnerSamples" or "FailureCodeSamples").ToArray();
             Require(groups.Length == 2 && parent.Children.Count == 3, "Expected three sibling fixtures.");
             foreach (var group in groups)
@@ -160,7 +212,7 @@ await session.Dispatch<int>(async () =>
         VerifyGroupResult(workspace.TestTree.Single(), "Failed", "ErrorText");
         workspace.AdvancedRule = "cat == Network && cat != Quarantined";
         var rerunButton = window.FindControl<Button>("RerunFailedButton")!;
-        Require(ReferenceEquals(tree.ItemsSource, workspace.TestTree), "The explorer did not bind to the filtered tree.");
+        Require(ReferenceEquals(tree.ItemsSource, workspace.ExplorerRows), "The explorer did not bind to the filtered tree.");
         var cases = FindCases(workspace.TestTree).ToArray();
         Require(cases.Length == 2 && cases.All(test => test.Name.StartsWith(passing, StringComparison.Ordinal)),
             "The advanced rule should retain only the two parameterized cases.");
@@ -382,7 +434,7 @@ await session.Dispatch<int>(async () =>
         Point TreeLabelPoint(TestNode node, double offset)
         {
             Dispatcher.UIThread.RunJobs();
-            var row = (TreeViewItem)tree.TreeContainerFromItem(node)!;
+            var row = (ListBoxItem)tree.ContainerFromItem(node)!;
             var label = row.GetVisualDescendants().OfType<TextBlock>()
                 .First(control => ReferenceEquals(control.DataContext, node) && control.Text == node.Name);
             return label.TranslatePoint(new Point(offset, label.Bounds.Height / 2), window)!.Value;

@@ -143,17 +143,31 @@ internal sealed partial class MainWindow : Window
             return;
         if (sender is Control { DataContext: TestNode { IsTest: false } group })
         {
-            group.IsExpanded = !group.IsExpanded;
+            workspace.ToggleGroup(group);
             e.Handled = true;
         }
+    }
+
+    private void NavigateTestGroup(object? sender, KeyEventArgs e)
+    {
+        if (Tests.SelectedItem is not TestNode node || e.Key is not (Key.Left or Key.Right))
+            return;
+        if (!node.IsTest && node.IsExpanded == (e.Key == Key.Left))
+            workspace.ToggleGroup(node);
+        else if ((e.Key == Key.Left ? node.Parent : node.Children.FirstOrDefault()) is { } target)
+        {
+            Tests.SelectedItem = target;
+            Tests.ScrollIntoView(target);
+        }
+        e.Handled = true;
     }
 
     private void OpenTestMenu(object? sender, ContextRequestedEventArgs e)
     {
         var atPointer = e.TryGetPosition(Tests, out _);
-        var row = (e.Source as Control)?.FindAncestorOfType<TreeViewItem>(includeSelf: true);
+        var row = (e.Source as Control)?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
         if (row is null && !atPointer && Tests.SelectedItem is { } selected)
-            row = Tests.TreeContainerFromItem(selected) as TreeViewItem;
+            row = Tests.ContainerFromItem(selected) as ListBoxItem;
         if (row?.DataContext is not TestNode node || !workspace.CanRun)
             return;
 
