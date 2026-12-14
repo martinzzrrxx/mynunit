@@ -123,6 +123,8 @@ internal sealed partial class MainWindow : Window
     {
         if (workspace.IsBusy)
             workspace.Stop();
+        else if (workspace.CanRunCheckedMatches)
+            await workspace.RunCheckedMatchesAsync();
         else
             await workspace.RunMatchedAsync();
     }

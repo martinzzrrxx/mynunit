@@ -147,8 +147,9 @@ internal sealed class Workspace : Bindable
     public bool CanEdit => !IsBusy;
     public bool CanRun => !IsBusy && loadedAssembly == AssemblyPath && matches.Length > 0;
     public bool CanRunOrStop => IsBusy || CanRun;
-    public string RunOrStopLabel => IsBusy ? "Stop the active run or discovery" : "Run all tests matching the current filters";
-    public bool CanRunCheckedMatches => CanRun && CheckedMatches().Length > 0;
+    public string RunOrStopLabel => IsBusy ? "Stop the active run or discovery" :
+        CanRunCheckedMatches ? "Run checked tests matching the current filters" : "Run all tests matching the current filters";
+    public bool CanRunCheckedMatches => CanRun && matches.Any(test => checkedTests.Contains(test.FullName));
     public bool CanRerun => !IsBusy && loadedAssembly == AssemblyPath && results.Values.Any(IsFailed);
     public string Status { get => status; private set => Set(ref status, value); }
     public string FilterError

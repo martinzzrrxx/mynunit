@@ -103,11 +103,44 @@ await session.Dispatch<int>(async () =>
         Require(workspace.RunnerRuntime.StartsWith(expectCode ? ".NET Framework" : ".NET ", StringComparison.Ordinal),
             $"Unexpected runtime label {workspace.RunnerRuntime}.");
 
-        workspace.AdvancedRule = "(cat == Network && cat != Quarantined) || cat == Quarantined";
-        Require(FindCases(workspace.TestTree).Count() == 3, "The category exception did not restore the quarantined case.");
-        workspace.AdvancedRule = "cat == Network && cat != Quarantined";
         var tree = window.FindControl<TreeView>("Tests")!;
         var runButton = window.FindControl<Button>("RunOrStopButton")!;
+        if (!expectCode)
+        {
+            workspace.AdvancedRule = "(cat == Network && cat != Quarantined) || cat == ErrorCodes || cat == SetupFailure";
+            var parent = workspace.TestTree.Single();
+            while (parent.Children.Count == 1)
+                parent = parent.Children.Single();
+            parent.IsExpanded = true;
+            var groups = parent.Children.Where(group => group.Name is "RunnerSamples" or "FailureCodeSamples").ToArray();
+            Require(groups.Length == 2 && parent.Children.Count == 3, "Expected three sibling fixtures.");
+            foreach (var group in groups)
+                ToggleCheck(group);
+            Click(runButton);
+            await WaitForRun();
+            var expected = FindCases(groups).Select(node => node.Case!.FullName).Order();
+            var actual = XDocument.Parse(await Export(xml: true)).Descendants("test-case")
+                .Select(node => (string)node.Attribute("fullname")!).Order();
+            Require(actual.SequenceEqual(expected), "Toolbar ran tests outside the two checked groups.");
+            foreach (var group in groups)
+                workspace.CheckGroup(group);
+        }
+        workspace.AdvancedRule = "(cat == Network && cat != Quarantined) || cat == Quarantined";
+        Require(FindCases(workspace.TestTree).Count() == 3, "The category exception did not restore the quarantined case.");
+        var checkedCases = FindCases(workspace.TestTree).Where(test => test.Name.StartsWith(passing, StringComparison.Ordinal)).ToArray();
+        foreach (var item in checkedCases)
+            item.IsChecked = true;
+        Require(ToolTip.GetTip(runButton)?.ToString()?.StartsWith("Run checked", StringComparison.Ordinal) == true,
+            "The toolbar did not indicate it would run the checked tests.");
+        Click(runButton);
+        await WaitForRun();
+        Require(workspace.Progress is { Total: 2, Passed: 2 }, "Toolbar ignored individually checked tests.");
+        foreach (var item in checkedCases)
+            item.IsChecked = false;
+        Click(runButton);
+        await WaitForRun();
+        Require(workspace.Progress.Total == 3, "Clearing all checks should restore the full filtered run.");
+        workspace.AdvancedRule = "cat == Network && cat != Quarantined";
         var rerunButton = window.FindControl<Button>("RerunFailedButton")!;
         Require(ReferenceEquals(tree.ItemsSource, workspace.TestTree), "The explorer did not bind to the filtered tree.");
         var cases = FindCases(workspace.TestTree).ToArray();
@@ -128,12 +161,7 @@ await session.Dispatch<int>(async () =>
             ClickGroup(branch);
             Require(branch.IsExpanded, "Clicking a nested group did not expand it.");
         }
-        var groupCheck = tree.GetVisualDescendants().OfType<CheckBox>()
-            .Single(box => ReferenceEquals(box.DataContext, root) && box.IsVisible);
-        var checkPoint = groupCheck.TranslatePoint(new Point(9, 10), window)!.Value;
-        window.MouseDown(checkPoint, MouseButton.Left);
-        window.MouseUp(checkPoint, MouseButton.Left);
-        Dispatcher.UIThread.RunJobs();
+        ToggleCheck(root);
         Require(root.IsExpanded && root.CheckState == true && cases.All(node => node.IsChecked),
             "Checking a group should select its children and keep it expanded.");
         workspace.CheckGroup(root);
@@ -296,6 +324,17 @@ await session.Dispatch<int>(async () =>
             window.MouseDown(menuPoint, MouseButton.Left);
             window.MouseUp(menuPoint, MouseButton.Left);
             await WaitForRun();
+        }
+
+        void ToggleCheck(TestNode group)
+        {
+            Dispatcher.UIThread.RunJobs();
+            var box = tree.GetVisualDescendants().OfType<CheckBox>()
+                .Single(control => ReferenceEquals(control.DataContext, group) && control.IsVisible);
+            var point = box.TranslatePoint(new Point(9, 10), window)!.Value;
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
         }
 
         void ClickGroup(TestNode group, double offset = 3)
