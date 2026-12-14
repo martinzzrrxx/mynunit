@@ -249,20 +249,36 @@
             <Setter Property="BorderBrush" Value="{DynamicResource ActiveBorder}" />
         </Style>
 
-        <Style Selector="Button.primary">
-            <Setter Property="Background" Value="{DynamicResource PrimaryButtonBackground}" />
-            <Setter Property="Foreground" Value="{DynamicResource PrimaryButtonText}" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="CornerRadius" Value="6" />
+        <Style Selector="Button.runControl">
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
-        <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource PrimaryButtonHover}" />
-            <Setter Property="Foreground" Value="{DynamicResource PrimaryButtonText}" />
+        <Style Selector="Button.run">
+            <Setter Property="Background" Value="{DynamicResource SuccessBadgeBackground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SuccessBadgeBorder}" />
+            <Setter Property="Foreground" Value="{DynamicResource SuccessText}" />
         </Style>
-        <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource PrimaryButtonPressed}" />
-            <Setter Property="Foreground" Value="{DynamicResource PrimaryButtonText}" />
+        <Style Selector="Button.run:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SuccessBadgeBorder}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SuccessText}" />
+            <Setter Property="Foreground" Value="{DynamicResource SuccessText}" />
+        </Style>
+        <Style Selector="Button.stop">
+            <Setter Property="Background" Value="{DynamicResource ErrorSurface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ErrorBorder}" />
+            <Setter Property="Foreground" Value="{DynamicResource ErrorText}" />
+        </Style>
+        <Style Selector="Button.stop:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource ErrorBorder}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
+            <Setter Property="Foreground" Value="{DynamicResource ErrorText}" />
+        </Style>
+        <Style Selector="Button.runControl:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SubtleSurface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PanelDivider}" />
         </Style>
 
         <Style Selector="ToggleButton.disclosure">
