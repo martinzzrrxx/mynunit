@@ -15,7 +15,6 @@ internal sealed class OutcomeIcon : Border
     {
         Width = 8,
         Height = 8,
-        Foreground = Brushes.White,
         HorizontalAlignment = HorizontalAlignment.Center,
         VerticalAlignment = VerticalAlignment.Center
     };
@@ -72,6 +71,7 @@ internal sealed class OutcomeIcon : Border
         else
         {
             mark.Data = geometry;
+            mark.Foreground = Outcome is "Skipped" or "Ignored" ? Brushes.Black : Brushes.White;
             mark.Height = geometry == Dash ? 2 : 8;
             Child = mark;
             Background = RunTile.ColorFor(Outcome);

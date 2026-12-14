@@ -198,7 +198,8 @@ internal sealed class RunTile(string fullName, string name, string? id = null) :
     private static readonly IBrush Passed = Brush.Parse("#10B981");
     private static readonly IBrush Failed = Brush.Parse("#EF4444");
     private static readonly IBrush Running = Brush.Parse("#3B82F6");
-    private static readonly IBrush Skipped = Brush.Parse("#D97706");
+    private static readonly IBrush Skipped = Brush.Parse("#F5D000");
+    private static readonly IBrush Warning = Brush.Parse("#D97706");
     private static readonly IBrush Pending = Brush.Parse("#64748B");
     private static readonly IBrush Unfinished = Brush.Parse("#8B5CF6");
 
@@ -216,7 +217,8 @@ internal sealed class RunTile(string fullName, string name, string? id = null) :
         "Passed" => Passed,
         "Failed" => Failed,
         "Running" => Running,
-        "Skipped" or "Inconclusive" or "Warning" => Skipped,
+        "Skipped" or "Ignored" => Skipped,
+        "Inconclusive" or "Warning" => Warning,
         "Queued" => Pending,
         _ => Unfinished
     };

@@ -43,9 +43,9 @@
                     <SolidColorBrush x:Key="ErrorAccent" Color="#EF4444" />
                     <SolidColorBrush x:Key="ErrorSurface" Color="#FEF2F2" />
                     <SolidColorBrush x:Key="ErrorBorder" Color="#FECACA" />
-                    <SolidColorBrush x:Key="SkippedText" Color="#B45309" />
-                    <SolidColorBrush x:Key="SkippedBadgeBackground" Color="#FFFBEB" />
-                    <SolidColorBrush x:Key="SkippedBadgeBorder" Color="#FDE68A" />
+                    <SolidColorBrush x:Key="SkippedText" Color="#705B00" />
+                    <SolidColorBrush x:Key="SkippedBadgeBackground" Color="#FFFBE0" />
+                    <SolidColorBrush x:Key="SkippedBadgeBorder" Color="#E9D568" />
                     <SolidColorBrush x:Key="SourceHighlight" Color="#FFE4E6" />
                     <SolidColorBrush x:Key="SourceHighlightAccent" Color="#EF4444" />
 
@@ -119,9 +119,9 @@
                     <SolidColorBrush x:Key="ErrorAccent" Color="#EF4444" />
                     <SolidColorBrush x:Key="ErrorSurface" Color="#2B171D" />
                     <SolidColorBrush x:Key="ErrorBorder" Color="#592833" />
-                    <SolidColorBrush x:Key="SkippedText" Color="#FBBF24" />
-                    <SolidColorBrush x:Key="SkippedBadgeBackground" Color="#2B2314" />
-                    <SolidColorBrush x:Key="SkippedBadgeBorder" Color="#52411F" />
+                    <SolidColorBrush x:Key="SkippedText" Color="#FDE047" />
+                    <SolidColorBrush x:Key="SkippedBadgeBackground" Color="#302B10" />
+                    <SolidColorBrush x:Key="SkippedBadgeBorder" Color="#665916" />
                     <SolidColorBrush x:Key="SourceHighlight" Color="#411D28" />
                     <SolidColorBrush x:Key="SourceHighlightAccent" Color="#EF4444" />
 
