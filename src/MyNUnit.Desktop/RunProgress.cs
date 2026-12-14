@@ -201,6 +201,7 @@ internal sealed class RunTile(string fullName, string name, string? id = null) :
     private static readonly IBrush Skipped = Brush.Parse("#F5D000");
     private static readonly IBrush Warning = Brush.Parse("#D97706");
     private static readonly IBrush Pending = Brush.Parse("#64748B");
+    private static readonly IBrush PendingTile = Brush.Parse("#33808080");
     private static readonly IBrush Unfinished = Brush.Parse("#8B5CF6");
 
     public string FullName { get; } = fullName;
@@ -211,7 +212,7 @@ internal sealed class RunTile(string fullName, string name, string? id = null) :
     public string Duration { get; private set; } = "";
     public XElement? Result { get; private set; }
     public string Summary => Duration.Length == 0 ? $"{FullName}\n{Outcome}" : $"{FullName}\n{Outcome} · {Duration}";
-    public IBrush Fill => ColorFor(Outcome);
+    public IBrush Fill => Outcome == "Queued" ? PendingTile : ColorFor(Outcome);
     public static IBrush ColorFor(string outcome) => outcome switch
     {
         "Passed" => Passed,
