@@ -8,6 +8,7 @@ internal sealed class RunArtifacts : IDisposable
     private readonly DateTimeOffset started = DateTimeOffset.UtcNow;
     private readonly string logPath = Path.Combine(Path.GetTempPath(), $"mynunit-{Guid.NewGuid():N}.log");
     private StreamWriter? writer;
+    private bool complete;
     private XDocument? result;
 
     public bool HasResult => result is not null;
@@ -20,7 +21,8 @@ internal sealed class RunArtifacts : IDisposable
         FileStem = $"{Path.GetFileNameWithoutExtension(assemblyPath)}-{started.ToLocalTime():yyyyMMdd-HHmmss}";
         try
         {
-            writer = new StreamWriter(File.Open(logPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read));
+            writer = new StreamWriter(new FileStream(logPath, FileMode.CreateNew, FileAccess.Write,
+                FileShare.Read | FileShare.Delete, 65536, FileOptions.DeleteOnClose));
             HasLog = true;
             Append($"Assembly: {assemblyPath}{Environment.NewLine}Started: {started:O}{Environment.NewLine}" +
                 $"Selected cases: {testCount}{Environment.NewLine}{Environment.NewLine}");
@@ -33,6 +35,8 @@ internal sealed class RunArtifacts : IDisposable
 
     public void Append(string text)
     {
+        if (complete)
+            return;
         try
         {
             writer?.Write(text);
@@ -47,7 +51,12 @@ internal sealed class RunArtifacts : IDisposable
     public void Complete(string status)
     {
         Append($"{Environment.NewLine}Finished: {DateTimeOffset.UtcNow:O}{Environment.NewLine}{status}{Environment.NewLine}");
-        CloseWriter();
+        complete = true;
+        try { writer?.Flush(); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            LogError ??= exception.Message;
+        }
     }
 
     public void RecordResult(XElement report)
@@ -90,7 +99,7 @@ internal sealed class RunArtifacts : IDisposable
         if (!HasLog)
             throw new InvalidOperationException("This run has no log.");
 
-        await using var source = File.Open(logPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        await using var source = File.Open(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         await source.CopyToAsync(target);
     }
 

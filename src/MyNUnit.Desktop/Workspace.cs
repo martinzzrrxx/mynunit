@@ -16,11 +16,14 @@ internal sealed class Workspace : Bindable
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly HashSet<string> checkedTests = new(StringComparer.Ordinal);
     private readonly Dictionary<string, XElement> results = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, StringBuilder> testOutput = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LogRows> testOutput = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RunnerErrorCode> failureCodes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> startedTests = new(StringComparer.Ordinal);
     private Dictionary<string, TestNode> visibleTests = new(StringComparer.Ordinal);
-    private readonly StringBuilder runLog = new();
+    private readonly object outputLock = new();
+    private LogStorage storage = new();
+    private LogRows runLog;
+    private LogRows? selectedOutput;
     private readonly DispatcherTimer refreshTimer;
     private readonly SettingsStore settingsStore;
     private readonly Dictionary<string, int> categoryModes = new(StringComparer.Ordinal);
@@ -44,10 +47,10 @@ internal sealed class Workspace : Bindable
     private TestNode? outsideFilter;
     private string status = "Open a test assembly to discover its tests.";
     private string filterError = "";
-    private string consoleText = "";
 
     public Workspace(SettingsStore? settingsStore = null)
     {
+        runLog = new LogRows(storage);
         this.settingsStore = settingsStore ?? SettingsStore.ForCurrentUser();
         try
         {
@@ -199,7 +202,10 @@ internal sealed class Workspace : Bindable
         }
     }
     public bool HasFilterError => FilterError.Length != 0;
-    public string ConsoleText { get => consoleText; private set => Set(ref consoleText, value); }
+    public AvaloniaList<LogRow> RunOutput => runLog.Rows;
+    public AvaloniaList<LogRow>? SelectedOutput => selectedOutput?.Rows;
+    public bool HasSelectedOutput => SelectedOutput?.Count > 0;
+    internal string? LogStoragePath => storage.FilePath;
     public bool CanExportResult => !IsBusy && lastRun?.HasResult == true;
     public bool CanExportLog => !IsBusy && lastRun?.HasLog == true;
     public bool CanExportRun => CanExportResult || CanExportLog;
@@ -278,6 +284,7 @@ internal sealed class Workspace : Bindable
         Notify(nameof(SelectedTitle));
         Notify(nameof(HasSelectedTest));
         Notify(nameof(SelectedDetail));
+        RefreshSelectedOutput();
         UpdateSource();
     }
 
@@ -307,12 +314,9 @@ internal sealed class Workspace : Bindable
                 text.AppendLine().Append("Categories: ").AppendJoin(", ", test.Categories.Order());
             if (result is null)
             {
-                var runningId = tile is null ? startedTests.GetValueOrDefault(fullName) : tile.Id;
                 if (tile is not null)
                     Append(tile.Outcome);
-                if (runningId is not null && testOutput.TryGetValue(runningId, out var liveOutput))
-                    Append(liveOutput.ToString());
-                else if (tile is null)
+                else if (!startedTests.ContainsKey(fullName))
                     Append("No result in this run.");
                 return text.ToString();
             }
@@ -324,9 +328,6 @@ internal sealed class Workspace : Bindable
             if (!failed)
                 Append(ResultMessage(result));
             Append(FailureStack(result));
-            Append(result.Element("output")?.Value);
-            if ((string?)result.Attribute("id") is { } id && testOutput.TryGetValue(id, out var output))
-                Append(output.ToString());
             return text.ToString();
 
             void Append(string? section)
@@ -367,7 +368,7 @@ internal sealed class Workspace : Bindable
         SaveSelection();
         string? report = null;
         var runtime = "";
-        var completed = await RunAssemblyAsync(path, null, entry =>
+        var completed = await RunAssemblyAsync(path, null, (entry, _) =>
         {
             if (entry is { Kind: "discovery", Xml: { } xml })
             {
@@ -604,8 +605,12 @@ internal sealed class Workspace : Bindable
         Usage.Dispose();
         SaveSelection();
         Stop();
-        lastRun?.Dispose();
-        lastRun = null;
+        lock (outputLock)
+        {
+            lastRun?.Dispose();
+            lastRun = null;
+            storage.Dispose();
+        }
     }
 
     public Task ExportAsync(Stream target, bool xml)
@@ -641,7 +646,6 @@ internal sealed class Workspace : Bindable
         Progress.Start(names);
         SyncProgressSelection();
         results.Clear();
-        testOutput.Clear();
         startedTests.Clear();
         failureCodes.Clear();
         foreach (var node in visibleTests.Values)
@@ -651,7 +655,7 @@ internal sealed class Workspace : Bindable
         }
         RefreshSelectedDetails();
         var suiteFailed = false;
-        void HandleRunEvent(RunnerEvent entry)
+        void HandleRunEvent(RunnerEvent entry, XElement? parsed)
         {
             if (entry is { Kind: "discovery", Xml: { } discovery })
             {
@@ -666,9 +670,8 @@ internal sealed class Workspace : Bindable
                     RefreshSelectedDetails();
                 }
             }
-            else if (entry is { Kind: "nunit-event", Xml: { } eventXml })
+            else if (entry.Kind == "nunit-event" && parsed is { } node)
             {
-                var node = XElement.Parse(eventXml);
                 if (node.Name == "start-test" && (string?)node.Attribute("fullname") is { } started)
                 {
                     Progress.TestStarted(started, node);
@@ -682,34 +685,17 @@ internal sealed class Workspace : Bindable
                 else if (node.Name == "test-case" && (string?)node.Attribute("fullname") is { } name)
                 {
                     RecordResult(name, node);
-                    Notify(nameof(SelectedDetail));
                     if (SelectedNode?.Case?.FullName == name || Progress.SelectedTile?.FullName == name)
-                        UpdateSource();
+                        RefreshSelectedDetails();
                 }
-                else if (node.Name == "test-output")
-                {
-                    AppendTestOutput((string?)node.Attribute("testid"), node.Value);
-                    AppendLog(node.Value);
-                }
-            }
-            else if (entry is { Kind: "trace", Text: { } trace })
-            {
-                AppendTestOutput(entry.TestId, trace);
-                AppendLog("[Trace] " + trace);
-            }
-            else if (entry is { Kind: "test-stdout" or "test-stderr", Text: { } output })
-            {
-                AppendTestOutput(entry.TestId, output);
-                AppendLog(output);
             }
             else if (entry is { Kind: "failure-code", TestId: { } testId, Error: { } error })
             {
                 failureCodes[testId] = error;
                 AppendLog($"{error.ExceptionType} · Error code: {error.Code} · HRESULT 0x{error.HResult:X8}{Environment.NewLine}");
             }
-            else if (entry is { Kind: "result", Xml: { } resultXml })
+            else if (entry.Kind == "result" && parsed is { } report)
             {
-                var report = XElement.Parse(resultXml);
                 artifacts.RecordResult(report);
                 suiteFailed = IsFailed(report);
                 foreach (var test in report.Descendants("test-case"))
@@ -744,20 +730,24 @@ internal sealed class Workspace : Bindable
         RefreshControls();
     }
 
+    private void LogResult(XElement node, HashSet<string> logged)
+    {
+        if ((string?)node.Attribute("fullname") is not { } name || !logged.Add((string?)node.Attribute("id") ?? name))
+            return;
+        var duration = FormatTestDuration(node);
+        var elapsed = duration.Length > 0 ? $" · {duration}" : "";
+        AppendLog($"{node.Attribute("result")?.Value}  {name}{elapsed}{Environment.NewLine}");
+        if (node.Element("output") is { } output)
+            AppendLog(output.Value, (string?)node.Attribute("id") ?? name);
+        if (node.Element("failure")?.Element("message") is { } message)
+            AppendLog(message.Value + Environment.NewLine);
+        if (node.Element("failure")?.Element("stack-trace") is { } stack)
+            AppendLog(stack.Value + Environment.NewLine);
+    }
+
     private void RecordResult(string name, XElement node)
     {
         var duration = FormatTestDuration(node);
-        if (!results.ContainsKey(name))
-        {
-            var elapsed = duration.Length > 0 ? $" · {duration}" : "";
-            AppendLog($"{node.Attribute("result")?.Value}  {name}{elapsed}{Environment.NewLine}");
-            if (node.Element("output") is { } output)
-                AppendLog(output.Value);
-            if (node.Element("failure")?.Element("message") is { } message)
-                AppendLog(message.Value + Environment.NewLine);
-            if (node.Element("failure")?.Element("stack-trace") is { } stack)
-                AppendLog(stack.Value + Environment.NewLine);
-        }
         results[name] = node;
         if (visibleTests.TryGetValue(name, out var row))
         {
@@ -783,8 +773,12 @@ internal sealed class Workspace : Bindable
         using var stop = new CancellationTokenSource();
         operation = stop;
         IsDiscovering = names is null;
-        runLog.Clear();
-        RefreshLog();
+        testOutput.Clear();
+        storage.Dispose();
+        storage = new LogStorage();
+        runLog = new LogRows(storage);
+        Notify(nameof(RunOutput));
+        RefreshSelectedOutput();
         Status = names is null ? "Discovering tests…" : $"Running {names.Length:N0} cases…";
         RefreshControls();
         try
@@ -810,23 +804,44 @@ internal sealed class Workspace : Bindable
         return false;
     }
 
-    private async Task<bool> RunAssemblyAsync(string path, string[]? names, Action<RunnerEvent> onEvent, CancellationToken token)
+    private async Task<bool> RunAssemblyAsync(string path, string[]? names, Action<RunnerEvent, XElement?> onEvent, CancellationToken token)
     {
         var runnerError = "";
         var stderr = "";
         var receivedReport = false;
         var expectedReport = names is null ? "discovery" : "result";
+        var logged = new HashSet<string>(StringComparer.Ordinal);
         var code = await Task.Run(() => RunnerProcess.ExecuteAsync(path, names, async entry =>
         {
+            // These streams can produce thousands of messages between UI frames.
+            if (entry.Kind is "stdout" or "stderr" or "trace" or "test-stdout" or "test-stderr")
+            {
+                var text = entry.Text ?? "";
+                if (entry.Kind == "stderr" && stderr.Length == 0 && !string.IsNullOrWhiteSpace(text))
+                    stderr = text.Trim();
+                AppendLog(text, entry.TestId, entry.Kind == "trace");
+                return;
+            }
+            var parsed = (entry.Kind is "nunit-event" or "result") && entry.Xml is not null
+                ? XElement.Parse(entry.Xml) : null;
+            if (parsed?.Name == "test-output")
+            {
+                AppendLog(parsed.Value, (string?)parsed.Attribute("testid"));
+                return;
+            }
+            // NUnit can attach all console output to the result instead of streaming it.
+            if (parsed?.Name == "test-case")
+                LogResult(parsed, logged);
+            else if (entry.Kind == "result" && parsed is not null)
+                foreach (var test in parsed.Descendants("test-case"))
+                    LogResult(test, logged);
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                if (entry.Kind is "runner-error" or "stdout" or "stderr" or "no-tests")
+                if (entry.Kind is "runner-error" or "no-tests")
                     AppendLog(entry.Text ?? "");
                 if (entry.Kind is "runner-error" or "no-tests")
                     runnerError = entry.Text?.Split('\n', 2)[0].Trim() ?? "";
-                if (entry.Kind == "stderr" && stderr.Length == 0 && !string.IsNullOrWhiteSpace(entry.Text))
-                    stderr = entry.Text.Trim();
-                onEvent(entry);
+                onEvent(entry, parsed);
                 if (entry.Kind == expectedReport && entry.Xml is not null)
                     receivedReport = true;
             });
@@ -950,13 +965,22 @@ internal sealed class Workspace : Bindable
         RefreshControls();
     }
 
-    private void AppendTestOutput(string? id, string text)
+    private void RefreshSelectedOutput()
     {
-        if (id is null)
-            return;
-        if (!testOutput.TryGetValue(id, out var output))
-            testOutput[id] = output = new StringBuilder();
-        output.Append(text);
+        var id = (string?)SelectedResult?.Attribute("id") ?? Progress.SelectedTile?.Id ??
+            startedTests.GetValueOrDefault(SelectedTitle) ?? SelectedTitle;
+        LogRows? current;
+        lock (outputLock)
+            current = testOutput.GetValueOrDefault(id);
+        var hadOutput = HasSelectedOutput;
+        current?.Publish();
+        if (current != selectedOutput)
+        {
+            selectedOutput = current;
+            Notify(nameof(SelectedOutput));
+        }
+        if (hadOutput != HasSelectedOutput)
+            Notify(nameof(HasSelectedOutput));
     }
 
     private void UpdateSource()
@@ -978,26 +1002,32 @@ internal sealed class Workspace : Bindable
         return string.IsNullOrWhiteSpace(stack) ? FixtureFailure(test)?.Element("stack-trace")?.Value : stack;
     }
 
-    private void AppendLog(string text)
+    private void AppendLog(string text, string? id = null, bool trace = false)
     {
-        const int limit = 96_000;
-        lastRun?.Append(text);
-        runLog.Append(text);
-        if (runLog.Length > limit)
-            runLog.Remove(0, runLog.Length - limit);
-        logChanged = true;
+        // Runner events, stdout and stderr are read concurrently.
+        lock (outputLock)
+        {
+            if (id is not null)
+            {
+                if (!testOutput.TryGetValue(id, out var output))
+                    testOutput[id] = output = new LogRows(storage);
+                output.Append(text);
+            }
+            if (trace)
+            {
+                lastRun?.Append("[Trace] ");
+                runLog.Append("[Trace] ");
+            }
+            lastRun?.Append(text);
+            runLog.Append(text);
+        }
     }
-
-    private bool logChanged;
 
     private void RefreshLog()
     {
-        if (!logChanged && runLog.Length != 0)
-            return;
-        ConsoleText = runLog.ToString();
-        if (logChanged && IsBusy)
-            Notify(nameof(SelectedDetail));
-        logChanged = false;
+        runLog.Publish();
+        if (HasSelectedTest)
+            RefreshSelectedOutput();
     }
 
     private void RefreshControls()

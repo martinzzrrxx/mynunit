@@ -12,6 +12,25 @@
     <Window.Resources>
         <x:Double x:Key="CheckBoxMinHeight">22</x:Double>
     </Window.Resources>
+    <Window.Styles>
+        <Style Selector="ListBox.log">
+            <Setter Property="Background" Value="{DynamicResource SourceBackground}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ItemTemplate">
+                <DataTemplate x:DataType="local:LogRow">
+                    <TextBlock Text="{Binding Text}" FontFamily="Cascadia Code, Consolas, Menlo, monospace"
+                               FontSize="12" TextWrapping="Wrap" />
+                </DataTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ListBox.log ListBoxItem">
+            <Setter Property="Padding" Value="10,1" />
+            <Setter Property="MinHeight" Value="18" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+    </Window.Styles>
     <Grid RowDefinitions="Auto,*,Auto">
         <Border Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,0,0,1" Padding="12,8">
             <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
@@ -358,6 +377,11 @@
                                                          Background="Transparent" BorderThickness="0" Padding="12,9" MinHeight="0" />
                                             </Grid>
                                         </Border>
+                                        <SelectableTextBlock Text="{Binding SelectedDetail}" IsVisible="{Binding !HasFailure}"
+                                                             TextWrapping="Wrap" FontFamily="Cascadia Code, Consolas, Menlo, monospace" FontSize="12" />
+                                        <local:LogView x:Name="TestOutput" Classes="log" MaxHeight="200"
+                                                       ItemsSource="{Binding SelectedOutput}" IsVisible="{Binding HasSelectedOutput}"
+                                                       AutomationProperties.Name="Selected test output" />
                                         <StackPanel Spacing="4" IsVisible="{Binding Source.HasFrames}">
                                             <SelectableTextBlock Classes="section" Text="Stack trace" />
                                             <ListBox x:Name="StackFrames" ItemsSource="{Binding Source.Frames}"
@@ -393,8 +417,6 @@
                                                 </ListBox.ItemTemplate>
                                             </ListBox>
                                         </StackPanel>
-                                        <SelectableTextBlock Text="{Binding SelectedDetail}" IsVisible="{Binding !HasFailure}"
-                                                             TextWrapping="Wrap" FontFamily="Cascadia Code, Consolas, Menlo, monospace" FontSize="12" />
                                     </StackPanel>
                                 </ScrollViewer>
 
@@ -465,9 +487,8 @@
                             </Grid>
                         </TabItem>
                         <TabItem Header="Run output">
-                            <TextBox Text="{Binding ConsoleText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
-                                     TextWrapping="Wrap" FontFamily="Cascadia Code, Consolas, Menlo, monospace" FontSize="12"
-                                     Background="{DynamicResource SourceBackground}" BorderThickness="0" CornerRadius="0" Padding="12,8" />
+                            <local:LogView x:Name="RunOutput" Classes="log" ItemsSource="{Binding RunOutput}"
+                                           AutomationProperties.Name="Run output" />
                         </TabItem>
                     </TabControl>
 

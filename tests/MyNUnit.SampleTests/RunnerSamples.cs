@@ -46,7 +46,11 @@ public sealed class RunnerSamples
     public void WritesLongRunLog()
     {
         Trace.WriteLine("first log marker");
-        Console.WriteLine(new string('L', 110_000));
+        for (var i = 0; i < 20_000; i++)
+            Trace.WriteLine($"burst {i:D5} - output from a busy test");
+        Trace.WriteLine("last trace marker");
+        Console.WriteLine(new string('L', 1_000_000));
+        Console.WriteLine("last console marker");
     }
 }
 

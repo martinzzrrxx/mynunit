@@ -101,6 +101,7 @@ await session.Dispatch<int>(async () =>
                 ["legacy-stdout-1", "legacy-stderr-1", "legacy-trace-1"], expectCode: true);
             window.FindControl<ComboBox>("ColorThemePicker")!.SelectedItem = "Light";
         }
+        VerifyLogStorage();
         VerifyProgressGroups();
         VerifyHeatmap(window, workspace);
         await VerifySavedSettings();
@@ -270,7 +271,7 @@ await session.Dispatch<int>(async () =>
             "Progress selection did not persist or expand the tree to the checked case.");
         Require(workspace.SelectedDetail.Contains(selected.Duration, StringComparison.Ordinal),
             "The test details did not show the same duration as the tree.");
-        Require(markers.All(marker => workspace.ConsoleText.Contains(marker, StringComparison.Ordinal)),
+        Require(markers.All(marker => string.Concat(workspace.RunOutput.Select(row => row.Raw)).Contains(marker, StringComparison.Ordinal)),
             "The run lost Console or Trace output.");
         VerifyExportMenu(hasXml: true);
         var report = XDocument.Parse(await Export(xml: true));
@@ -394,6 +395,7 @@ await session.Dispatch<int>(async () =>
             && workspace.Source.Lines.Any(line => line.IsTarget && line.Text.Contains("Fixture setup failed.", StringComparison.Ordinal)),
             "The failed fixture's cause or source line was lost.");
 
+        string? oldLog = null;
         if (!expectCode)
         {
             workspace.Search = "ExitsBeforeReportingResult";
@@ -405,11 +407,76 @@ await session.Dispatch<int>(async () =>
             Require(!workspace.CanExportResult && workspace.CanExportLog, "An interrupted run exposed stale XML.");
 
             workspace.Search = "WritesLongRunLog";
+            workspace.SelectedNode = FindCases(workspace.TestTree).Single();
+            details.SelectedIndex = 1;
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var pulse = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+            long last = 0, maxGap = 0;
+            pulse.Tick += (_, _) =>
+            {
+                var now = timer.ElapsedMilliseconds;
+                maxGap = Math.Max(maxGap, now - last);
+                last = now;
+            };
+            pulse.Start();
             await workspace.RunMatchedAsync();
+            await Dispatcher.UIThread.InvokeAsync(() => window.UpdateLayout(), DispatcherPriority.Background);
+            pulse.Stop();
+            maxGap = Math.Max(maxGap, timer.ElapsedMilliseconds - last);
+            Console.WriteLine($"Run output stress: {timer.ElapsedMilliseconds} ms, max UI pulse gap {maxGap} ms.");
+            var log = window.FindControl<LogView>("RunOutput")!;
+            oldLog = workspace.LogStoragePath;
+            Require(oldLog is not null && File.Exists(oldLog), "Large log did not spill to disk.");
+            Require(log.ItemCount > 20_000 && log.GetRealizedContainers().Count() is > 0 and < 150,
+                $"Log did not virtualize {log.ItemCount} rows.");
+            var displayed = string.Concat(workspace.RunOutput.Select(row => row.Raw));
+            Require(displayed.Contains("first log marker") && displayed.Contains("last console marker") &&
+                displayed.Split("burst ").Length == 20_001, "Log view lost output.");
+            var logPoint = log.TranslatePoint(new Point(20, 10), window)!.Value;
+            window.MouseDown(logPoint, MouseButton.Right);
+            window.MouseUp(logPoint, MouseButton.Right);
+            Dispatcher.UIThread.RunJobs();
+            Require(log.ContextMenu!.IsOpen, "Log context menu did not open.");
+            Tap(window, (MenuItem)log.ContextMenu.Items[3]!, new Point(20, 10));
+            Require(log.Selection.SelectedIndexes.Count == log.ItemCount, "Select all missed virtualized rows.");
+            Require(log.IsKeyboardFocusWithin, "Selecting log rows from the menu did not preserve keyboard focus.");
+            window.KeyPress(Key.C, RawInputModifiers.Control, PhysicalKey.C, "c");
+            window.KeyRelease(Key.C, RawInputModifiers.Control, PhysicalKey.C, "c");
+            for (var i = 0; i < 100 && (await window.Clipboard!.TryGetTextAsync()) != displayed; i++)
+                await Task.Delay(25);
+            var clipboardText = await window.Clipboard!.TryGetTextAsync();
+            Require(clipboardText == displayed, $"Copy changed or truncated virtualized rows: {clipboardText?.Length}/{displayed.Length}, selected {log.Selection.SelectedIndexes.Count}.");
+            log.UnselectAll();
+            log.SelectedIndex = 0;
+            log.Selection.Select(1);
+            window.MouseDown(logPoint, MouseButton.Right);
+            window.MouseUp(logPoint, MouseButton.Right);
+            Dispatcher.UIThread.RunJobs();
+            Tap(window, (MenuItem)log.ContextMenu.Items[0]!, new Point(20, 10));
+            var pair = workspace.RunOutput[0].Raw + workspace.RunOutput[1].Raw;
+            for (var i = 0; i < 100 && (await window.Clipboard!.TryGetTextAsync()) != pair; i++)
+                await Task.Delay(25);
+            Require(await window.Clipboard!.TryGetTextAsync() == pair, "Right-click copy lost the multi-row selection.");
+            log.UnselectAll();
+            log.ScrollIntoView(log.ItemCount - 1);
+            await Task.Delay(100);
+            Require(log.ContainerFromIndex(log.ItemCount - 1) is not null, "Could not reach the final log row.");
+            var switchTime = timer.ElapsedMilliseconds;
+            details.SelectedIndex = 0;
+            await Dispatcher.UIThread.InvokeAsync(() => window.UpdateLayout(), DispatcherPriority.Background);
+            Console.WriteLine($"Switch to test details: {timer.ElapsedMilliseconds - switchTime} ms.");
+            var testLog = string.Concat(workspace.SelectedOutput!.Select(row => row.Raw));
+            Require(window.FindControl<LogView>("TestOutput")!.GetRealizedContainers().Count() is > 0 and < 100,
+                "Test details did not virtualize the full output.");
+            Require(testLog.Contains("first log marker") && testLog.Contains("last trace marker") &&
+                testLog.Contains("last console marker"), "Test output was incomplete.");
             var fullLog = await Export(xml: false);
-            Require(fullLog.Length > 110_000 && fullLog.Contains("first log marker", StringComparison.Ordinal) &&
-                !workspace.ConsoleText.Contains("first log marker", StringComparison.Ordinal),
-                "The log export should include text older than the visible output buffer.");
+            var payload = new string('L', 1_000_000);
+            Require(displayed.Contains(payload) && testLog.Contains(payload) && fullLog.Contains(payload, StringComparison.Ordinal) &&
+                (await Export(xml: true)).Contains(payload, StringComparison.Ordinal), "Export truncated a long console line.");
+            Require(fullLog.Length > 1_000_000 && fullLog.Contains("first log marker", StringComparison.Ordinal) &&
+                fullLog.Split("burst ", StringSplitOptions.None).Length == 20_001 &&
+                fullLog.Contains("last trace marker", StringComparison.Ordinal), "Export lost trace output.");
         }
 
         workspace.Search = expectCode ? "WritesTraceBeforeWaiting" : "WaitsAfterWritingTrace";
@@ -418,8 +485,9 @@ await session.Dispatch<int>(async () =>
         Require(ToolTip.GetTip(runButton)?.ToString()?.StartsWith("Run all tests", StringComparison.Ordinal) == true,
             "The idle run button did not describe its action.");
         Click(runButton);
+        Require(oldLog is null || !File.Exists(oldLog), "The previous log file survived the next run.");
         var marker = expectCode ? "legacy cancellation marker" : "sample running";
-        while (workspace.IsBusy && !workspace.ConsoleText.Contains(marker, StringComparison.Ordinal))
+        while (workspace.IsBusy && !string.Concat(workspace.RunOutput.Select(row => row.Raw)).Contains(marker, StringComparison.Ordinal))
             await Task.Delay(30, timeout.Token);
         Require(workspace.IsBusy, $"The long-running test finished before its Trace appeared. {workspace.Status}");
         Require(workspace.Progress is { Total: 1, Completed: 0 } && waiting.Duration.Length == 0 &&
@@ -431,7 +499,7 @@ await session.Dispatch<int>(async () =>
             "The toolbar did not switch to its running state.");
         Click(runButton);
         await WaitForRun();
-        Require(waiting.Outcome == "Stopped" && workspace.CanRun && workspace.ConsoleText.Contains(marker, StringComparison.Ordinal),
+        Require(waiting.Outcome == "Stopped" && workspace.CanRun && string.Concat(workspace.RunOutput.Select(row => row.Raw)).Contains(marker, StringComparison.Ordinal),
             $"The tool did not recover cleanly from cancellation. {workspace.Status}");
         Require(workspace.Progress is { Total: 1, Completed: 0 } &&
             workspace.Progress.Tiles.Single().Outcome == "Stopped", "Cancellation should preserve the last reported progress.");
@@ -529,7 +597,7 @@ await session.Dispatch<int>(async () =>
         target.Position = 10;
         await workspace.ExportAsync(target, xml);
         var bytes = target.ToArray();
-        Require(bytes.Length < 200_000 && bytes[0] != 0, "Export did not replace the existing output.");
+        Require(bytes.Length > 0 && bytes[0] != 0 && bytes[^1] != 0, "Export did not replace the existing output.");
         return Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
     }
 
@@ -797,6 +865,27 @@ static void VerifyHeatmap(Window window, Workspace workspace)
     Tap(window, window.FindControl<Button>("ClearProgressFilter")!, new Point(10, 10));
     Require(!progress.FailuresOnly && progress.DisplayTiles.Count == 15329, "Could not return to the full overview.");
     progress.Clear();
+}
+
+static void VerifyLogStorage()
+{
+    string? path;
+    using (var storage = new LogStorage())
+    {
+        var rows = new LogRows(storage);
+        var start = new string('a', 255) + "😀\r";
+        rows.Append(start);
+        rows.Publish();
+        var end = "\n\n" + new string('文', 600_000) + "end";
+        rows.Append(end);
+        rows.Publish();
+        Require(string.Concat(rows.Rows.Select(row => row.Raw)) == start + end &&
+            !rows.Rows.Any(row => row.Raw.Length > 0 && char.IsLowSurrogate(row.Raw[0])),
+            "A split write damaged Unicode or line endings.");
+        path = storage.FilePath;
+        Require(path is not null && File.Exists(path), "Expected a temporary log file.");
+    }
+    Require(!File.Exists(path), "Closing the log did not clean up its temporary file.");
 }
 
 static void VerifyProgressGroups()
