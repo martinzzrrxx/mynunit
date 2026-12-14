@@ -229,7 +229,6 @@ internal sealed class Workspace : Bindable
 
     public void SelectRunTile(RunTile tile)
     {
-        Progress.PauseFollowing();
         SelectedNode = null;
         selectedRunTile = tile;
         RefreshSelectedDetails();

@@ -1,5 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Threading;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -18,6 +20,7 @@ internal sealed partial class MainWindow : Window
         this.workspace = workspace;
         InitializeComponent();
         DataContext = workspace;
+        InitializeProgress();
         RestoreWindowLayout(workspace.WindowLayout);
         normalWindowSize = new Size(Width, Height);
         SizeChanged += (_, e) =>
@@ -186,20 +189,123 @@ internal sealed partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void PreviousProgressPage(object? sender, RoutedEventArgs e) => workspace.Progress.MovePage(-1);
-    private void NextProgressPage(object? sender, RoutedEventArgs e) => workspace.Progress.MovePage(1);
-    private void ProgressPointerEntered(object? sender, PointerEventArgs e) => workspace.Progress.IsPointerOver = true;
-    private void ProgressPointerExited(object? sender, PointerEventArgs e) => workspace.Progress.IsPointerOver = false;
-    private void ProgressViewportResized(object? sender, SizeChangedEventArgs e) => workspace.Progress.FitWidth(e.NewSize.Width);
+    private RunGroup? activeRange;
+    private FlyoutBase HeatmapFlyout => FlyoutBase.GetAttachedFlyout(TestRunProgress)!;
+    private bool refreshQueued;
 
-    private void OpenProgressTile(object? sender, RoutedEventArgs e)
+    private void ShowAllTests(object? sender, RoutedEventArgs e) => workspace.Progress.FailuresOnly = false;
+
+    private void InitializeProgress()
     {
-        if (sender is Button { DataContext: RunTile tile })
+        var progress = workspace.Progress;
+        TestRunProgress.SetSource(progress);
+        TestRunProgress.SizeChanged += (_, e) => progress.FitWidth(e.NewSize.Width);
+        TestRunProgress.Preview += PreviewGroup;
+        TestRunProgress.Activated += OpenGroup;
+        Heatmap.Preview += PreviewCase;
+        Heatmap.Activated += index =>
         {
-            workspace.SelectRunTile(tile);
-            DetailsTabs.SelectedIndex = 0;
-        }
+            if (activeRange is { } group)
+                OpenCase(group.Start + index);
+        };
+        HeatmapScroll.ScrollChanged += (_, _) => Heatmap.InvalidateVisual();
+        HeatmapFlyout.Closed += (_, _) =>
+        {
+            activeRange = null;
+            PreviewGroup(TestRunProgress.Current);
+        };
+        progress.LayoutChanged += () =>
+        {
+            if (activeRange is not null)
+                HeatmapFlyout.Hide();
+            activeRange = null;
+            TestRunProgress.SetSource(progress);
+            PreviewGroup(-1);
+        };
+        progress.GroupChanged += group =>
+        {
+            TestRunProgress.InvalidateVisual();
+            if (refreshQueued || (activeRange != group && TestRunProgress.Current < 0))
+                return;
+            refreshQueued = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                refreshQueued = false;
+                PreviewGroup(TestRunProgress.Current);
+                RefreshHeatmap();
+            }, DispatcherPriority.Render);
+        };
     }
+
+    private void PreviewGroup(int index)
+    {
+        var progress = workspace.Progress;
+        string? text = null;
+        if (index >= 0 && index < progress.Groups.Count && activeRange is null)
+        {
+            var group = progress.Groups[index];
+            text = group.Count == 1 ? progress.DisplayTiles[group.Start].Summary : group.Summary;
+        }
+        ToolTip.SetTip(TestRunProgress, text);
+    }
+
+    private void OpenGroup(int index)
+    {
+        var group = workspace.Progress.Groups[index];
+        if (group.Count == 1)
+        {
+            OpenCase(group.Start);
+            return;
+        }
+        activeRange = group;
+        PreviewGroup(-1);
+        RangeTitle.Text = group.Title;
+        RangeFailed.IsChecked = false;
+        RangeFailed.IsEnabled = !workspace.Progress.FailuresOnly;
+        Heatmap.HighlightFailures = false;
+        Heatmap.SetSource(workspace.Progress, group, HeatmapScroll);
+        HeatmapScroll.Offset = default;
+        RefreshHeatmap();
+        HeatmapFlyout.ShowAt(TestRunProgress);
+    }
+
+    private void RefreshHeatmap()
+    {
+        if (activeRange is not { } group)
+            return;
+        RangePassed.Text = $"{group.Passed:N0} passed";
+        RangeFailed.Content = $"{group.Failed:N0} failed";
+        RangeSkipped.Text = $"{group.Skipped:N0} skipped";
+        PreviewCase(Heatmap.Current);
+        Heatmap.InvalidateVisual();
+    }
+
+    private void PreviewCase(int index)
+    {
+        if (activeRange is not { } group)
+            return;
+        var tile = index < 0 ? null : workspace.Progress.DisplayTiles[group.Start + index];
+        HeatmapPreview.Text = tile is null ? "Hover to inspect a test. Click to open details." :
+            $"#{tile.Index + 1:N0}  {tile.Name}\n{tile.Outcome}  {tile.Duration}";
+        ToolTip.SetTip(Heatmap, tile?.Summary);
+    }
+
+    private void HighlightFailures(object? sender, RoutedEventArgs e)
+    {
+        Heatmap.HighlightFailures = RangeFailed.IsChecked == true;
+        Heatmap.InvalidateVisual();
+    }
+
+    private void CloseHeatmap(object? sender, RoutedEventArgs e) => HeatmapFlyout.Hide();
+
+    private void OpenCase(int index)
+    {
+        if (activeRange is not null)
+            HeatmapFlyout.Hide();
+        workspace.SelectRunTile(workspace.Progress.DisplayTiles[index]);
+        DetailsTabs.SelectedIndex = 0;
+    }
+
     private void ApplySourceMapping(object? sender, RoutedEventArgs e) => workspace.ApplySourceMapping();
 
     private async void ExportResult(object? sender, RoutedEventArgs e) => await ExportAsync(xml: true);

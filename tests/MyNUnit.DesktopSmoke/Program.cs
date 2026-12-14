@@ -91,8 +91,9 @@ await session.Dispatch<int>(async () =>
                 ["legacy-stdout-1", "legacy-stderr-1", "legacy-trace-1"], expectCode: true);
             window.FindControl<ComboBox>("ColorThemePicker")!.SelectedItem = "Light";
         }
+        VerifyProgressGroups();
+        VerifyHeatmap(window, workspace);
         await VerifySavedSettings();
-        VerifyProgressPaging();
     }
     finally
     {
@@ -243,15 +244,12 @@ await session.Dispatch<int>(async () =>
         await RunFromTree(selected, "Run this test");
         Require(workspace.Status == "1 completed · 0 failed" && selected.Outcome == "Passed",
             $"The selected test did not pass. {workspace.Status}");
-        var progressStrip = window.FindControl<ItemsControl>("TestRunProgress")!;
-        var passedTile = workspace.Progress.VisibleTiles.Single();
+        var progressStrip = window.FindControl<RunSurface>("TestRunProgress")!;
+        var passedTile = workspace.Progress.Tiles.Single();
         Dispatcher.UIThread.RunJobs();
-        var passedTileButton = progressStrip.GetVisualDescendants().OfType<Button>()
-            .Single(button => ReferenceEquals(button.DataContext, passedTile));
         Require(workspace.Progress is { Total: 1, Completed: 1 } && passedTile.Outcome == "Passed" &&
             passedTile.Summary.Contains(selected.Duration, StringComparison.Ordinal) && selected.Duration.Length > 0 &&
-            ReferenceEquals(progressStrip.ItemsSource, workspace.Progress.VisibleTiles) &&
-            progressStrip.Bounds.Width > 300 && passedTileButton.Bounds.Width > 300,
+            workspace.Progress.Groups.Count == 1 && progressStrip.Bounds.Width > 300,
             "The selected run did not report progress and duration.");
         workspace.SelectedNode = selected;
         Require(workspace.SelectedDetail.Contains(selected.Duration, StringComparison.Ordinal),
@@ -313,16 +311,14 @@ await session.Dispatch<int>(async () =>
         Require(workspace.Status == "1 completed · 1 failed" && failure.Outcome == "Failed",
             $"Rerun failed did not return a fresh result. {workspace.Status}");
 
-        var failedTile = workspace.Progress.VisibleTiles.Single();
+        var failedTile = workspace.Progress.Tiles.Single();
         Require(failedTile.Outcome == "Failed" && !Equals(failedTile.Fill, passedTile.Fill) &&
             failedTile.Summary.Contains(failure.Duration, StringComparison.Ordinal), "The failed tile lost its color or tooltip details.");
         workspace.Search = "NoSuchVisibleCase";
         var details = window.FindControl<TabControl>("DetailsTabs")!;
         details.SelectedIndex = 1;
         Dispatcher.UIThread.RunJobs();
-        var tileButton = progressStrip.GetVisualDescendants().OfType<Button>()
-            .Single(button => ReferenceEquals(button.DataContext, failedTile));
-        tileButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Tap(window, progressStrip, new Point(5, 5));
         Require(details.SelectedIndex == 0 && workspace.SelectedDetail.Contains(message, StringComparison.Ordinal) &&
             workspace.Source.Lines.Any(line => line.IsTarget), "Clicking a filtered-out case's tile did not open its failure.");
 
@@ -363,7 +359,7 @@ await session.Dispatch<int>(async () =>
             await Task.Delay(30, timeout.Token);
         Require(workspace.IsBusy, $"The long-running test finished before its Trace appeared. {workspace.Status}");
         Require(workspace.Progress is { Total: 1, Completed: 0 } && waiting.Duration.Length == 0 &&
-            workspace.Progress.VisibleTiles.Single().Outcome == "Running",
+            workspace.Progress.Tiles.Single().Outcome == "Running",
             "An active test was counted as finished.");
         Require(runButton.IsEnabled && ToolTip.GetTip(runButton)?.ToString()?.StartsWith("Stop", StringComparison.Ordinal) == true &&
             !rerunButton.IsEnabled && !playIcon.IsVisible &&
@@ -374,7 +370,7 @@ await session.Dispatch<int>(async () =>
         Require(waiting.Outcome == "Stopped" && workspace.CanRun && workspace.ConsoleText.Contains(marker, StringComparison.Ordinal),
             $"The tool did not recover cleanly from cancellation. {workspace.Status}");
         Require(workspace.Progress is { Total: 1, Completed: 0 } &&
-            workspace.Progress.VisibleTiles.Single().Outcome == "Stopped", "Cancellation should preserve the last reported progress.");
+            workspace.Progress.Tiles.Single().Outcome == "Stopped", "Cancellation should preserve the last reported progress.");
         Require(!workspace.CanExportResult && workspace.CanExportLog &&
             (await Export(xml: false)).Contains(marker, StringComparison.Ordinal), "Cancellation should preserve its partial log only.");
 
@@ -648,7 +644,83 @@ Console.WriteLine("Desktop checks passed.");
 static IEnumerable<TestNode> FindCases(IEnumerable<TestNode> nodes) =>
     nodes.SelectMany(node => node.IsTest ? [node] : FindCases(node.Children));
 
-static void VerifyProgressPaging()
+static void Tap(Window window, Control target, Point position)
+{
+    Dispatcher.UIThread.RunJobs();
+    var point = target.TranslatePoint(position, window)!.Value;
+    window.MouseMove(point);
+    window.MouseDown(point, MouseButton.Left);
+    window.MouseUp(point, MouseButton.Left);
+    Dispatcher.UIThread.RunJobs();
+}
+
+static void VerifyHeatmap(Window window, Workspace workspace)
+{
+    var progress = workspace.Progress;
+    progress.Start(Enumerable.Range(1, 15329).Select(i => $"Test.{i}"));
+    Dispatcher.UIThread.RunJobs();
+    var strip = window.FindControl<RunSurface>("TestRunProgress")!;
+    Require(progress.Groups.Count is > 1 and < 150 && progress.Groups.Sum(group => group.Count) == 15329,
+        "The full run should fit in a single overview.");
+    Tap(window, strip, new Point(5, 5));
+    var map = window.FindControl<RunSurface>("Heatmap")!;
+    Require(map.IsEffectivelyVisible && map.Bounds.Height > 0, "Clicking a group did not open the heatmap.");
+    progress.TestFinished("Test.2", XElement.Parse("<test-case result='Failed'/>"), "42 ms");
+    Dispatcher.UIThread.RunJobs();
+    var failed = window.FindControl<Avalonia.Controls.Primitives.ToggleButton>("RangeFailed")!;
+    Require(failed.Content?.ToString() == "1 failed", "Open heatmap did not update.");
+    Tap(window, failed, new Point(10, 10));
+    Require(map.HighlightFailures, "The failure highlight did not toggle.");
+    Tap(window, map, new Point(30, 10));
+    Require(workspace.SelectedTitle == "Test.2" && workspace.SelectedDuration == "42 ms",
+        "The heatmap did not select the clicked test.");
+    Tap(window, strip, new Point(5, 5));
+    var scroll = window.FindControl<ScrollViewer>("HeatmapScroll")!;
+    scroll.ScrollToEnd();
+    Dispatcher.UIThread.RunJobs();
+    Require(scroll.Offset.Y > 0, "Large heatmap did not scroll.");
+    var last = progress.Groups[0].Count - 1;
+    Tap(window, map, new Point(last % 16 * 20 + 10, map.Bounds.Height - 10));
+    Require(workspace.SelectedTitle == $"Test.{last + 1}", "Wrong case after scrolling the heatmap.");
+    Tap(window, strip, new Point(5, 5));
+    window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+    window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+    Dispatcher.UIThread.RunJobs();
+    Require(!Avalonia.Controls.Primitives.FlyoutBase.GetAttachedFlyout(strip)!.IsOpen, "Escape left the heatmap open.");
+    var point = strip.TranslatePoint(new Point(10, 10), window)!.Value;
+    window.MouseMove(point);
+    window.MouseDown(point, MouseButton.Right);
+    window.MouseUp(point, MouseButton.Right);
+    Dispatcher.UIThread.RunJobs();
+    var menu = strip.FindAncestorOfType<Border>()!.ContextMenu!;
+    Require(menu.IsOpen, "Right-click did not open the progress filter.");
+    Tap(window, (MenuItem)menu.Items[0]!, new Point(20, 10));
+    Require(progress.FailuresOnly && progress.DisplayTiles.Single().FullName == "Test.2" &&
+        progress.Total == 15329 && progress.Completed == 1, "Failure filter changed run totals or lost the failed test.");
+    progress.TestFinished("Test.1", XElement.Parse("<test-case result='Passed'/>"), "20 ms");
+    progress.TestFinished("Test.7", XElement.Parse("<test-case result='Failed'/>"), "30 ms");
+    progress.TestFinished("Test.7", XElement.Parse("<test-case result='Failed'/>"), "30 ms");
+    Dispatcher.UIThread.RunJobs();
+    Require(progress.Groups.Count == 2 && progress.Completed == 3, "Live failure filter counted a duplicate or passed result.");
+    Tap(window, strip, new Point(strip.Bounds.Width - 5, 5));
+    Require(workspace.SelectedTitle == "Test.7", "Filtered tile opened the wrong test.");
+    progress.TestFinished("Test.7", XElement.Parse("<test-case result='Passed'/>"), "30 ms");
+    progress.TestFinished("Test.2", XElement.Parse("<test-case result='Passed'/>"), "42 ms");
+    Require(progress.NoFailures && progress.Groups.Count == 0, "Corrected results left stale failures.");
+    var failure = XElement.Parse("<test-case result='Failed'/>");
+    for (var i = 0; i < 300; i++)
+        progress.TestFinished($"Test.{1000 + i * 2}", failure, "18 ms");
+    Dispatcher.UIThread.RunJobs();
+    Require(progress.Groups.All(g => g.Count > 1 && g.Failed == g.Count), "Filtered groups included non-failures.");
+    Tap(window, strip, new Point(5, 5));
+    Tap(window, map, new Point(30, 10));
+    Require(workspace.SelectedTitle == "Test.1002", "Filtered heatmap lost the original case mapping.");
+    Tap(window, window.FindControl<Button>("ClearProgressFilter")!, new Point(10, 10));
+    Require(!progress.FailuresOnly && progress.DisplayTiles.Count == 15329, "Could not return to the full overview.");
+    progress.Clear();
+}
+
+static void VerifyProgressGroups()
 {
     var progress = new RunProgress();
     var discovered = Enumerable.Range(1, 27).Select(index => new XElement("test-case",
@@ -656,19 +728,28 @@ static void VerifyProgressPaging()
     progress.Start(Enumerable.Repeat("Same.Name", discovered.Length));
     progress.SetDiscoveredCases(discovered);
     progress.TestFinished("Same.Name", Result(26, "Passed"), "5 ms");
-    Require(progress.VisibleTiles.Count == 7 && progress.Completed == 1 && progress.VisibleTiles[^1].Id == "27",
-        "Live progress did not follow results across pages.");
-    progress.MovePage(-2);
+    progress.FitWidth(140);
     progress.TestFinished("Same.Name", Result(13, "Failed"), "9 ms");
     progress.TestFinished("Same.Name", Result(13, "Failed"), "9 ms");
-    Require(progress.VisibleTiles.Count == 10 && progress.Completed == 2 && progress.VisibleTiles[0].Id == "1",
-        "Manual paging or repeated result handling changed the selected page or count.");
-    progress.MovePage(1);
-    Require(progress.VisibleTiles[3].Id == "14" && progress.VisibleTiles[3].Outcome == "Failed",
-        "A case with a duplicate full name lost its independent result.");
-    progress.FitWidth(360);
-    Require(progress.VisibleTiles.Count == 20 && progress.VisibleTiles.Any(tile => tile.Id == "14" && tile.Outcome == "Failed"),
-        "Widening the progress strip should reveal more tiles while keeping the current results visible.");
+    Require(progress.Groups.Count == 10 && progress.Completed == 2 && progress.Groups[^1].Passed == 1 &&
+        progress.Groups.Sum(group => group.Failed) == 1 && progress.Tiles[13].Outcome == "Failed",
+        "Duplicate names or repeated results changed group counts.");
+    progress.FitWidth(14);
+    Require(progress.Groups.Single() is { Failed: 1, Passed: 1, Filled: 2 } &&
+        Equals(progress.Groups[0].Fill, RunTile.ColorFor("Failed")), "Failed test was lost during aggregation.");
+    progress.TestFinished("Same.Name", Result(13, "Skipped"), "9 ms");
+    Require(progress.Groups[0] is { Failed: 0, Skipped: 1 } && progress.Completed == 2,
+        "A corrected result was counted twice.");
+    progress.FitWidth(600);
+    Require(progress.Groups.Count == 27 && progress.Groups[13].Skipped == 1, "Resize lost a test.");
+    progress.Start(Enumerable.Range(0, 100000).Select(i => $"Case.{i}"));
+    progress.TestFinished("Case.99999", XElement.Parse("<test-case result='Failed'/>"), "1 ms");
+    Require(progress.Groups[^1].Failed == 1 && progress.Groups.Sum(group => group.Count) == 100000,
+        "A large run lost its last case.");
+    progress.TestStarted("Case.0", new XElement("start-test"));
+    progress.Finish("Stopped");
+    Require(progress.Groups[0] is { Running: 0, Other: 1 } && progress.Tiles[1].Outcome == "Not run" &&
+        progress.Completed == 1 && progress.Groups[^1].Failed == 1, "Stopping a large run changed its results.");
 
     XElement Result(int index, string outcome)
     {

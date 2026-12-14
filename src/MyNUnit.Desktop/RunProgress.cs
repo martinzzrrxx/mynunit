@@ -6,15 +6,32 @@ namespace MyNUnit.Desktop;
 
 internal sealed class RunProgress : Bindable
 {
-    private const int MinimumTileWidth = 18;
     private readonly List<RunTile> tiles = [];
+    private readonly List<RunTile> failures = [];
     private readonly Dictionary<string, RunTile> byId = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RunTile> byName = new(StringComparer.Ordinal);
     private readonly Stopwatch clock = new();
-    private int page;
-    private int pageSize = 10;
-    private bool follow;
-    public bool IsPointerOver { get; set; }
+    private int capacity = 1;
+    private RunGroup[] groups = [];
+    private RunGroup[]? failureGroups;
+    private bool failuresOnly;
+    public bool FailuresOnly
+    {
+        get => failuresOnly;
+        set
+        {
+            if (!Set(ref failuresOnly, value))
+                return;
+            Notify(nameof(NoFailures));
+            LayoutChanged?.Invoke();
+        }
+    }
+    public bool NoFailures => FailuresOnly && Failed == 0;
+    public IReadOnlyList<RunGroup> Groups => FailuresOnly ? failureGroups ??= BuildGroups(true) : groups;
+    public IReadOnlyList<RunTile> DisplayTiles => FailuresOnly ? failures : tiles;
+    public IReadOnlyList<RunTile> Tiles => tiles;
+    public event Action? LayoutChanged;
+    public event Action<RunGroup>? GroupChanged;
 
     public bool IsVisible => clock.IsRunning || Total > 0;
     public int Completed { get; private set; }
@@ -24,13 +41,8 @@ internal sealed class RunProgress : Bindable
     public int Other => Completed - Passed - Failed - Skipped;
     public bool HasOther => Other > 0;
     public int Total => tiles.Count;
-    public string Summary => $"{Completed:N0}/{Total:N0} · {clock.Elapsed.TotalSeconds:0.0} s";
-    public IReadOnlyList<RunTile> VisibleTiles { get; private set; } = [];
-    private int LastPage => Math.Max(0, (Total - 1) / pageSize);
-    public bool HasPages => LastPage > 0;
-    public bool CanGoBack => page > 0;
-    public bool CanGoForward => page < LastPage;
-    public string PageText => $"{page + 1:N0}/{LastPage + 1:N0}";
+    private double Percent => Total == 0 ? 0 : Math.Floor(1000d * Completed / Total) / 10;
+    public string Summary => $"{Completed:N0}/{Total:N0} · {Percent:0.#}% · {clock.Elapsed.TotalSeconds:0.0} s";
 
     public void Start(IEnumerable<string> names)
     {
@@ -46,14 +58,13 @@ internal sealed class RunProgress : Bindable
     private void SetCases(IEnumerable<RunTile> cases)
     {
         tiles.Clear();
+        failures.Clear();
         byId.Clear();
         byName.Clear();
         Completed = Passed = Failed = Skipped = 0;
-        page = 0;
-        follow = true;
         foreach (var tile in cases)
             Add(tile);
-        RefreshPage();
+        Regroup();
         NotifyCounts();
     }
 
@@ -84,12 +95,20 @@ internal sealed class RunProgress : Bindable
             return tile;
         }
         tile = Add(new RunTile(fullName, (string?)node.Attribute("name") ?? fullName, id));
-        RefreshPage();
+        Regroup();
         NotifyCounts();
         return tile;
     }
 
-    public void TestStarted(string name, XElement node) => FindOrAdd(name, node).Mark("Running");
+    public void TestStarted(string name, XElement node)
+    {
+        var tile = FindOrAdd(name, node);
+        if (tile.Result is not null)
+            return;
+        var previous = tile.Outcome;
+        tile.Mark("Running");
+        UpdateGroup(tile, previous);
+    }
 
     public void TestFinished(string name, XElement node, string duration)
     {
@@ -97,21 +116,27 @@ internal sealed class RunProgress : Bindable
         var previous = tile.Outcome;
         var firstReport = tile.Result is null;
         tile.Complete(node, duration);
+        if ((previous == "Failed") != (tile.Outcome == "Failed"))
+        {
+            // Append in report order so new failures do not shift an open heatmap.
+            failureGroups = null;
+            if (tile.Outcome == "Failed")
+                failures.Add(tile);
+            else
+            {
+                failures.Remove(tile);
+                if (FailuresOnly)
+                    LayoutChanged?.Invoke();
+            }
+        }
+        UpdateGroup(tile, previous);
         if (!firstReport && previous == tile.Outcome)
             return;
         if (!firstReport)
             CountOutcome(previous, -1);
         CountOutcome(tile.Outcome, 1);
         if (firstReport)
-        {
             Completed++;
-            var tilePage = tile.Index / pageSize;
-            if (follow && !IsPointerOver && tilePage > page)
-            {
-                page = tilePage;
-                RefreshPage();
-            }
-        }
         NotifyCounts();
     }
 
@@ -121,15 +146,28 @@ internal sealed class RunProgress : Bindable
         {
             case "Passed": Passed += delta; break;
             case "Failed": Failed += delta; break;
-            case "Skipped": Skipped += delta; break;
+            case "Skipped" or "Ignored": Skipped += delta; break;
         }
     }
 
     public void Finish(string unfinishedOutcome)
     {
         clock.Stop();
-        foreach (var tile in tiles.Where(tile => tile.Result is null))
-            tile.Mark(tile.Outcome == "Running" ? unfinishedOutcome : "Not run");
+        foreach (var group in groups)
+        {
+            if (group.Filled == group.Count && group.Running == 0)
+                continue;
+            for (var i = group.Start; i < group.Start + group.Count; i++)
+            {
+                var tile = tiles[i];
+                if (tile.Result is not null)
+                    continue;
+                group.CountOutcome(tile.Outcome, -1);
+                tile.Mark(tile.Outcome == "Running" ? unfinishedOutcome : "Not run");
+                group.CountOutcome(tile.Outcome, 1);
+            }
+            GroupChanged?.Invoke(group);
+        }
         NotifyCounts();
     }
 
@@ -139,44 +177,57 @@ internal sealed class RunProgress : Bindable
         SetCases([]);
     }
 
-    public void MovePage(int offset)
-    {
-        follow = false;
-        page = Math.Clamp(page + offset, 0, LastPage);
-        RefreshPage();
-    }
-
     public void FitWidth(double width)
     {
         if (!double.IsFinite(width) || width <= 0)
             return;
-
-        var capacity = Math.Max(1, (int)(width / MinimumTileWidth));
-        if (capacity == pageSize)
+        var next = Math.Max(1, (int)(width / 14));
+        if (capacity == next)
             return;
-
-        var firstVisible = page * pageSize;
-        pageSize = capacity;
-        page = Math.Min(firstVisible / pageSize, LastPage);
-        RefreshPage();
+        capacity = next;
+        if (groups.Length != Math.Min(capacity, Total))
+            Regroup();
     }
 
-    public void PauseFollowing() => follow = false;
+    private void Regroup()
+    {
+        failureGroups = null;
+        groups = BuildGroups(false);
+        LayoutChanged?.Invoke();
+    }
+
+    private RunGroup[] BuildGroups(bool onlyFailures)
+    {
+        var length = onlyFailures ? failures.Count : Total;
+        var count = Math.Min(capacity, length);
+        var result = new RunGroup[count];
+        for (var i = 0; i < count; i++)
+        {
+            var start = (int)((long)i * length / count);
+            var end = (int)((long)(i + 1) * length / count);
+            var group = result[i] = new RunGroup(start, end - start, onlyFailures);
+            if (onlyFailures)
+                group.CountOutcome("Failed", group.Count);
+            else
+                for (var j = start; j < end; j++)
+                    group.CountOutcome(tiles[j].Outcome, 1);
+        }
+        return result;
+    }
+
+    private void UpdateGroup(RunTile tile, string previous)
+    {
+        // Inverse of the floor-divided boundaries in Regroup, including uneven groups.
+        var group = groups[((long)(tile.Index + 1) * groups.Length - 1) / Total];
+        group.CountOutcome(previous, -1);
+        group.CountOutcome(tile.Outcome, 1);
+        GroupChanged?.Invoke(group);
+    }
 
     public void Tick()
     {
         if (clock.IsRunning)
             Notify(nameof(Summary));
-    }
-
-    private void RefreshPage()
-    {
-        VisibleTiles = tiles.Skip(page * pageSize).Take(pageSize).ToArray();
-        Notify(nameof(VisibleTiles));
-        Notify(nameof(HasPages));
-        Notify(nameof(CanGoBack));
-        Notify(nameof(CanGoForward));
-        Notify(nameof(PageText));
     }
 
     private void NotifyCounts()
@@ -185,6 +236,7 @@ internal sealed class RunProgress : Bindable
         Notify(nameof(Total));
         Notify(nameof(Passed));
         Notify(nameof(Failed));
+        Notify(nameof(NoFailures));
         Notify(nameof(Skipped));
         Notify(nameof(Other));
         Notify(nameof(HasOther));
@@ -193,7 +245,37 @@ internal sealed class RunProgress : Bindable
     }
 }
 
-internal sealed class RunTile(string fullName, string name, string? id = null) : Bindable
+internal sealed class RunGroup(int start, int count, bool onlyFailures)
+{
+    public int Start => start;
+    public int Count => count;
+    public int Passed { get; private set; }
+    public int Failed { get; private set; }
+    public int Skipped { get; private set; }
+    public int Running { get; private set; }
+    public int Other { get; private set; }
+    public int Filled => Passed + Failed + Skipped + Running + Other;
+    public string Title => $"{(onlyFailures ? "Failures" : "Tests")} #{Start + 1:N0} – #{Start + Count:N0}";
+    public string Summary => $"{Title}\n{Passed:N0} passed · {Failed:N0} failed · {Skipped:N0} skipped\n" +
+        $"{Running:N0} running · {Count - Filled:N0} pending" + (Other > 0 ? $" · {Other:N0} other" : "");
+    public IBrush Fill => RunTile.ColorFor(Failed > 0 ? "Failed" : Running > 0 ? "Running" :
+        Other > 0 ? "Warning" : Skipped > 0 ? "Skipped" : "Passed");
+
+    public void CountOutcome(string outcome, int delta)
+    {
+        switch (outcome)
+        {
+            case "Queued" or "Not run": break;
+            case "Running": Running += delta; break;
+            case "Passed": Passed += delta; break;
+            case "Failed": Failed += delta; break;
+            case "Skipped" or "Ignored": Skipped += delta; break;
+            default: Other += delta; break;
+        }
+    }
+}
+
+internal sealed class RunTile(string fullName, string name, string? id = null)
 {
     private static readonly IBrush Passed = Brush.Parse("#10B981");
     private static readonly IBrush Failed = Brush.Parse("#EF4444");
@@ -201,7 +283,7 @@ internal sealed class RunTile(string fullName, string name, string? id = null) :
     private static readonly IBrush Skipped = Brush.Parse("#F5D000");
     private static readonly IBrush Warning = Brush.Parse("#D97706");
     private static readonly IBrush Pending = Brush.Parse("#64748B");
-    private static readonly IBrush PendingTile = Brush.Parse("#33808080");
+    internal static readonly IBrush PendingTile = Brush.Parse("#33808080");
     private static readonly IBrush Unfinished = Brush.Parse("#8B5CF6");
 
     public string FullName { get; } = fullName;
@@ -212,7 +294,7 @@ internal sealed class RunTile(string fullName, string name, string? id = null) :
     public string Duration { get; private set; } = "";
     public XElement? Result { get; private set; }
     public string Summary => Duration.Length == 0 ? $"{FullName}\n{Outcome}" : $"{FullName}\n{Outcome} · {Duration}";
-    public IBrush Fill => Outcome == "Queued" ? PendingTile : ColorFor(Outcome);
+    public IBrush Fill => Outcome is "Queued" or "Not run" ? PendingTile : ColorFor(Outcome);
     public static IBrush ColorFor(string outcome) => outcome switch
     {
         "Passed" => Passed,
@@ -224,12 +306,7 @@ internal sealed class RunTile(string fullName, string name, string? id = null) :
         _ => Unfinished
     };
 
-    public void Mark(string outcome)
-    {
-        Outcome = outcome;
-        Notify(nameof(Summary));
-        Notify(nameof(Fill));
-    }
+    public void Mark(string outcome) => Outcome = outcome;
 
     public void Complete(XElement result, string duration)
     {
