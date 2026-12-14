@@ -5,76 +5,96 @@
         x:DataType="local:Workspace"
         Title="{Binding WindowTitle}" Width="1250" Height="800" MinWidth="880" MinHeight="560"
         RequestedThemeVariant="{Binding ColorThemeVariant}"
-        Background="{DynamicResource WorkspaceBackground}" FontSize="12">
+        Background="{DynamicResource WorkspaceBackground}"
+        Foreground="{DynamicResource PrimaryText}"
+        FontSize="12">
     <Window.Resources>
         <x:Double x:Key="CheckBoxMinHeight">22</x:Double>
     </Window.Resources>
     <Grid RowDefinitions="Auto,*,Auto">
-        <Border Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,0,0,1" Padding="12,7">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
-                <PathIcon Width="14" Height="14" HorizontalAlignment="Left" Margin="2,0"
-                          Data="M2 3 V0 H0 V6 H6 V4 H3.6 A6 6 0 1 1 2.2 9 H0.2 A8 8 0 1 0 2 3 Z M7 4 H8.5 V8 L12 10 11 11.5 7 9 Z" />
-                <ComboBox x:Name="RecentAssemblyPicker" Margin="20,0,0,0" Width="88" PlaceholderText="Recent" Background="Transparent" BorderThickness="0"
-                          ItemsSource="{Binding RecentAssemblies}"
-                          IsEnabled="{Binding CanEdit}" SelectionChanged="OpenRecent">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="x:String">
-                            <TextBlock Text="{Binding}" MaxWidth="380" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding}" />
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-                <Button Grid.Column="1" Classes="flat" Click="Browse" IsEnabled="{Binding CanEdit}">
+        <Border Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,0,0,1" Padding="12,8">
+            <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
+                <Border Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="1"
+                        CornerRadius="6" Height="30" Padding="8,0,2,0" VerticalAlignment="Center">
+                    <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="4">
+                        <PathIcon Width="13" Height="13" Foreground="{DynamicResource MutedText}" VerticalAlignment="Center"
+                                  Data="M2 3 V0 H0 V6 H6 V4 H3.6 A6 6 0 1 1 2.2 9 H0.2 A8 8 0 1 0 2 3 Z M7 4 H8.5 V8 L12 10 11 11.5 7 9 Z" />
+                        <ComboBox x:Name="RecentAssemblyPicker" Grid.Column="1" Width="86" MinHeight="28" Height="28"
+                                  PlaceholderText="Recent" Background="Transparent" BorderThickness="0" Padding="4,0,6,0"
+                                  VerticalAlignment="Center" ItemsSource="{Binding RecentAssemblies}"
+                                  IsEnabled="{Binding CanEdit}" SelectionChanged="OpenRecent">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <TextBlock Text="{Binding}" MaxWidth="380" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </Grid>
+                </Border>
+                <Button Grid.Column="1" Classes="toolbar" Click="Browse" IsEnabled="{Binding CanEdit}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <PathIcon Width="15" Height="12" Data="M0,1 H6 L8,3 H16 V14 H0 Z M1.5,2.5 V12.5 H14.5 V4.5 H7.5 L5.5,2.5 Z" />
-                        <TextBlock Text="Browse…" />
+                        <PathIcon Width="14" Height="12" Foreground="{DynamicResource MutedText}"
+                                  Data="M0,1 H6 L8,3 H16 V14 H0 Z M1.5,2.5 V12.5 H14.5 V4.5 H7.5 L5.5,2.5 Z" />
+                        <TextBlock Text="Browse…" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <Grid Grid.Column="2" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="5"
-                      IsVisible="{Binding Progress.IsVisible}" VerticalAlignment="Center" Margin="10,0,6,0">
-                    <Button Content="‹" Width="20" MinWidth="0" Padding="0" HorizontalContentAlignment="Center"
+                <Border Grid.Column="2" Width="1" Height="18" Background="{DynamicResource PanelDivider}"
+                        Margin="2,0" VerticalAlignment="Center" IsVisible="{Binding Progress.IsVisible}" />
+                <Grid Grid.Column="3" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="6"
+                      IsVisible="{Binding Progress.IsVisible}" VerticalAlignment="Center" Margin="2,0,4,0">
+                    <Button Classes="subtle" Content="‹" Width="24" Height="26" MinWidth="0" Padding="0"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             IsVisible="{Binding Progress.HasPages}" IsEnabled="{Binding Progress.CanGoBack}"
                             AutomationProperties.Name="Previous page of test results" Click="PreviousProgressPage" />
-                    <ItemsControl x:Name="TestRunProgress" Grid.Column="1" ItemsSource="{Binding Progress.VisibleTiles}"
-                                  VerticalAlignment="Center" PointerEntered="ProgressPointerEntered" PointerExited="ProgressPointerExited"
-                                  AutomationProperties.Name="Test run progress" SizeChanged="ProgressViewportResized">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="local:RunTile">
-                                <Button MinWidth="0" Height="21" MinHeight="0" Padding="0" Margin="1,0"
-                                        BorderThickness="0" Background="Transparent" HorizontalAlignment="Stretch"
-                                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
-                                        AutomationProperties.Name="{Binding Summary}" Click="OpenProgressTile">
-                                    <ToolTip.Tip>
-                                        <TextBlock Text="{Binding Summary}" MaxWidth="350" TextWrapping="Wrap" />
-                                    </ToolTip.Tip>
-                                    <Border Height="18" CornerRadius="1" Background="{Binding Fill}" />
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <Button Grid.Column="2" Content="›" Width="20" MinWidth="0" Padding="0" HorizontalContentAlignment="Center"
+                    <Border Grid.Column="1" Background="{DynamicResource ProgressTrackBackground}"
+                            BorderBrush="{DynamicResource PanelDivider}" BorderThickness="1"
+                            CornerRadius="7" Padding="4,3" Height="26" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                        <ItemsControl x:Name="TestRunProgress" ItemsSource="{Binding Progress.VisibleTiles}"
+                                      VerticalAlignment="Center" HorizontalAlignment="Stretch"
+                                      PointerEntered="ProgressPointerEntered" PointerExited="ProgressPointerExited"
+                                      AutomationProperties.Name="Test run progress" SizeChanged="ProgressViewportResized">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="local:RunTile">
+                                    <Button MinWidth="0" Height="18" MinHeight="0" Padding="0" Margin="1.5,0"
+                                            BorderThickness="0" Background="Transparent" HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
+                                            AutomationProperties.Name="{Binding Summary}" Click="OpenProgressTile">
+                                        <ToolTip.Tip>
+                                            <TextBlock Text="{Binding Summary}" MaxWidth="350" TextWrapping="Wrap" />
+                                        </ToolTip.Tip>
+                                        <Border Height="12" CornerRadius="3" Background="{Binding Fill}" />
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                    <Button Grid.Column="2" Classes="subtle" Content="›" Width="24" Height="26" MinWidth="0" Padding="0"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             IsVisible="{Binding Progress.HasPages}" IsEnabled="{Binding Progress.CanGoForward}"
                             AutomationProperties.Name="Next page of test results" Click="NextProgressPage" />
                     <TextBlock Grid.Column="3" Classes="muted" Text="{Binding Progress.PageText}" IsVisible="{Binding Progress.HasPages}"
-                               MaxWidth="48" TextTrimming="CharacterEllipsis" FontSize="10" VerticalAlignment="Center"
+                               MaxWidth="48" TextTrimming="CharacterEllipsis" FontSize="11"
+                               FontFamily="Cascadia Code, Consolas, Menlo, monospace" VerticalAlignment="Center"
                                ToolTip.Tip="{Binding Progress.PageText}" />
                     <TextBlock Grid.Column="4" Classes="muted" Text="{Binding Progress.Summary}" MaxWidth="150" TextTrimming="CharacterEllipsis"
-                               FontSize="11" VerticalAlignment="Center" ToolTip.Tip="{Binding Progress.Summary}" />
+                               FontSize="11" FontFamily="Cascadia Code, Consolas, Menlo, monospace" VerticalAlignment="Center"
+                               ToolTip.Tip="{Binding Progress.Summary}" />
                 </Grid>
-                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="5">
-                    <Button x:Name="RerunFailedButton" Width="40" Height="28" Padding="0" HorizontalContentAlignment="Center"
+                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button x:Name="RerunFailedButton" Classes="toolbar" Width="34" Height="30" Padding="0" HorizontalContentAlignment="Center"
                             Click="RerunFailed" IsEnabled="{Binding CanRerun}"
                             AutomationProperties.Name="Rerun failed tests" ToolTip.ShowOnDisabled="True"
                             ToolTip.Tip="Rerun the tests that failed in the last run">
-                        <PathIcon Width="14" Height="14" Data="M 12,5 V 1 L 17,6 L 12,11 V 7 A 6,6 0 1 0 18,13 H 20 A 8,8 0 1 1 12,5 Z" />
+                        <PathIcon Width="13" Height="13" Data="M 12,5 V 1 L 17,6 L 12,11 V 7 A 6,6 0 1 0 18,13 H 20 A 8,8 0 1 1 12,5 Z" />
                     </Button>
-                    <Button x:Name="RunOrStopButton" Classes="primary" Width="40" Height="28" Padding="0" HorizontalContentAlignment="Center"
+                    <Button x:Name="RunOrStopButton" Classes="primary" Width="42" Height="30" Padding="0" HorizontalContentAlignment="Center"
                             Click="RunOrStop" IsEnabled="{Binding CanRunOrStop}"
                             AutomationProperties.Name="{Binding RunOrStopLabel}" ToolTip.ShowOnDisabled="True"
                             ToolTip.Tip="{Binding RunOrStopLabel}">
-                        <Grid Width="12" Height="12">
+                        <Grid Width="11" Height="11">
                             <PathIcon Data="M 2,0 L 12,6 L 2,12 Z" IsVisible="{Binding !IsBusy}" />
                             <PathIcon Data="M 1,1 H 11 V 11 H 1 Z" IsVisible="{Binding IsBusy}" />
                         </Grid>
@@ -82,29 +102,35 @@
                 </StackPanel>
             </Grid>
         </Border>
-        <Grid x:Name="WorkspacePanels" Grid.Row="1" Background="{DynamicResource PanelBackground}">
+
+        <Grid x:Name="WorkspacePanels" Grid.Row="1" Margin="8" Background="{DynamicResource WorkspaceBackground}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="32*" MinWidth="345" />
-                <ColumnDefinition Width="4" />
+                <ColumnDefinition Width="8" />
                 <ColumnDefinition Width="68*" MinWidth="340" />
             </Grid.ColumnDefinitions>
+
             <Grid x:Name="ExplorerPanels">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="3*" MinHeight="135" />
-                    <RowDefinition Height="4" />
+                    <RowDefinition Height="8" />
                     <RowDefinition Height="2*" MinHeight="142" />
                 </Grid.RowDefinitions>
-                <Border Background="{DynamicResource PanelBackground}" Padding="10,8">
-                    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="5">
+
+                <Border Classes="island" Padding="12,10">
+                    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="8">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                            <TextBlock Classes="section" Text="Test explorer" />
+                            <TextBlock Classes="section" Text="Test explorer" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Counts}" FontSize="11" VerticalAlignment="Center" />
                         </Grid>
-                        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="5" IsEnabled="{Binding CanEdit}">
-                            <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Search tests" Padding="26,3,4,3" />
+                        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="6" IsEnabled="{Binding CanEdit}">
+                            <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Search tests" Padding="28,4,8,4" />
                             <PathIcon Data="M6 0 A6 6 0 1 0 9.6 10.8 L14 15.2 15.2 14 10.8 9.6 A6 6 0 0 0 6 0 Z M6 1.5 A4.5 4.5 0 1 1 5.99 1.5 Z"
-                                      Width="13" Height="13" Margin="7,0" HorizontalAlignment="Left" IsHitTestVisible="False" Foreground="{DynamicResource MutedText}" />
-                            <Button Grid.Column="1" Classes.active="{Binding HasAdvancedRule}" ToolTip.Tip="Filter tests by category" Click="OpenCategoryRule"
+                                      Width="12" Height="12" Margin="9,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                      IsHitTestVisible="False" Foreground="{DynamicResource MutedText}" />
+                            <Button Grid.Column="1" Classes="toolbar" Classes.active="{Binding HasAdvancedRule}"
+                                    Width="32" Height="30" Padding="0" HorizontalContentAlignment="Center"
+                                    ToolTip.Tip="Filter tests by category" Click="OpenCategoryRule"
                                     AutomationProperties.Name="Filter tests by category">
                                 <PathIcon Width="13" Height="13" Data="M0 0 H16 V2 L10 9 V15 L6 13 V9 L0 2 Z M2 1.5 L7.5 8 V12 L8.5 12.5 V8 L14 1.5 Z" />
                             </Button>
@@ -116,7 +142,15 @@
                             <TreeView.Styles>
                                 <Style Selector="TreeViewItem" x:DataType="local:TestNode">
                                     <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
-                                    <Setter Property="MinHeight" Value="24" />
+                                    <Setter Property="MinHeight" Value="28" />
+                                    <Setter Property="CornerRadius" Value="6" />
+                                    <Setter Property="Margin" Value="0,1" />
+                                </Style>
+                                <Style Selector="TreeViewItem /template/ Border#PART_LayoutRoot">
+                                    <Setter Property="CornerRadius" Value="6" />
+                                </Style>
+                                <Style Selector="TreeViewItem:selected /template/ Border#PART_LayoutRoot">
+                                    <Setter Property="Background" Value="{DynamicResource SelectionFill}" />
                                 </Style>
                                 <Style Selector="TextBlock.group">
                                     <Setter Property="FontWeight" Value="SemiBold" />
@@ -129,15 +163,17 @@
                                                   AutomationProperties.Name="{Binding Name}" />
                                         <CheckBox Classes="cell" IsVisible="{Binding !IsTest}" IsChecked="{Binding CheckState, Mode=OneWay}"
                                                   Click="CheckTestGroup" AutomationProperties.Name="{Binding Name}" />
-                                        <PathIcon Grid.Column="1" IsVisible="{Binding !IsTest}" Width="15" Height="12"
+                                        <PathIcon Grid.Column="1" IsVisible="{Binding !IsTest}" Width="14" Height="11"
+                                                  Foreground="{DynamicResource MutedText}"
                                                   Data="M0,1 H6 L8,3 H16 V14 H0 Z M1.5,2.5 V12.5 H14.5 V4.5 H7.5 L5.5,2.5 Z" />
                                         <local:OutcomeIcon Grid.Column="1" IsVisible="{Binding IsTest}" Outcome="{Binding Outcome}" />
                                         <TextBlock Grid.Column="2" Text="{Binding Name}" Classes.group="{Binding !IsTest}" VerticalAlignment="Center"
                                                    TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
                                         <TextBlock Grid.Column="3" Classes="muted" Text="{Binding TestCount}" IsVisible="{Binding !IsTest}"
-                                                   VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                   FontSize="11" VerticalAlignment="Center" Margin="4,0,6,0" />
                                         <TextBlock Grid.Column="3" Classes="muted" Text="{Binding Duration}" FontSize="11"
-                                                   IsVisible="{Binding IsTest}" VerticalAlignment="Center" Margin="0,0,8,0"
+                                                   FontFamily="Cascadia Code, Consolas, Menlo, monospace"
+                                                   IsVisible="{Binding IsTest}" VerticalAlignment="Center" Margin="4,0,6,0"
                                                    ToolTip.Tip="{Binding Outcome}" />
                                     </Grid>
                                 </TreeDataTemplate>
@@ -145,16 +181,19 @@
                         </TreeView>
                     </Grid>
                 </Border>
-                <GridSplitter x:Name="ExplorerSplitter" Grid.Row="1" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" Background="{DynamicResource RowDivider}" />
-                <Border Grid.Row="2" Background="{DynamicResource PanelBackground}" Padding="10,8">
-                    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="3" IsEnabled="{Binding CanEdit}">
+
+                <GridSplitter x:Name="ExplorerSplitter" Grid.Row="1" Classes="hsplit" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" />
+
+                <Border Grid.Row="2" Classes="island" Padding="12,10">
+                    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="5" IsEnabled="{Binding CanEdit}">
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBlock Classes="section" Text="Categories" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                                <Button x:Name="RuleButton" Content="Rule…" Classes="flat link" Classes.active="{Binding HasAdvancedRule}" ToolTip.Tip="Edit advanced category rule">
+                                <Button x:Name="RuleButton" Content="Rule…" Classes="flat link" Classes.active="{Binding HasAdvancedRule}"
+                                        ToolTip.Tip="Edit advanced category rule">
                                     <Button.Flyout>
                                         <Flyout Placement="Top">
-                                            <StackPanel Width="310" Spacing="5">
+                                            <StackPanel Width="310" Spacing="6">
                                                 <TextBlock Classes="section" Text="Advanced rule" />
                                                 <TextBox Text="{Binding AdvancedRule, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
                                                          TextWrapping="Wrap" MinHeight="56" PlaceholderText="cat == Smoke &amp;&amp; cat != Slow" />
@@ -166,7 +205,7 @@
                                 <Button Content="Presets ▾" Classes="flat">
                                     <Button.Flyout>
                                         <Flyout Placement="Top">
-                                            <StackPanel Width="240" Spacing="5">
+                                            <StackPanel Width="240" Spacing="6">
                                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
                                                     <ComboBox x:Name="PresetPicker" ItemsSource="{Binding Presets}"
                                                               SelectedItem="{Binding SelectedPreset, Mode=TwoWay}"
@@ -177,11 +216,11 @@
                                                             </DataTemplate>
                                                         </ComboBox.ItemTemplate>
                                                     </ComboBox>
-                                                    <Button Grid.Column="1" Content="Load" Click="ApplyPreset" IsEnabled="{Binding CanApplyPreset}" />
+                                                    <Button Grid.Column="1" Classes="subtle" Content="Load" Click="ApplyPreset" IsEnabled="{Binding CanApplyPreset}" />
                                                 </Grid>
                                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
                                                     <TextBox Text="{Binding PresetName, Mode=TwoWay}" PlaceholderText="Preset name" />
-                                                    <Button Grid.Column="1" Content="Save" Click="SavePreset" />
+                                                    <Button Grid.Column="1" Classes="subtle" Content="Save" Click="SavePreset" />
                                                 </Grid>
                                             </StackPanel>
                                         </Flyout>
@@ -190,19 +229,21 @@
                                 <Button Content="Clear" Classes="flat" Click="ClearCategoryFilters" />
                             </StackPanel>
                         </Grid>
-                        <Grid Grid.Row="1" ColumnDefinitions="*,68,68" Height="24" Background="{DynamicResource ToolbarBackground}">
-                            <TextBlock Text="Category" VerticalAlignment="Center" FontWeight="SemiBold" Margin="5,0" />
-                            <TextBlock Grid.Column="1" Classes="muted" Text="Include" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="2" Classes="muted" Text="Exclude" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Grid>
+                        <Border Grid.Row="1" Background="{DynamicResource SubtleSurface}" CornerRadius="6" Height="28" Padding="6,0">
+                            <Grid ColumnDefinitions="*,64,64">
+                                <TextBlock Text="Category" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="11.5" Margin="4,0" />
+                                <TextBlock Grid.Column="1" Classes="muted" Text="Include" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Classes="muted" Text="Exclude" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
                         <TextBlock Grid.Row="2" Text="{Binding FilterError}" Foreground="{DynamicResource ErrorText}" TextWrapping="Wrap"
                                    IsVisible="{Binding HasFilterError}" />
                         <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Visible">
                             <ItemsControl ItemsSource="{Binding Categories}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="local:CategoryChoice">
-                                        <Border BorderBrush="{DynamicResource RowDivider}" BorderThickness="0,0,0,1">
-                                            <Grid ColumnDefinitions="*,68,68">
+                                        <Border BorderBrush="{DynamicResource RowDivider}" BorderThickness="0,0,0,1" MinHeight="25" Padding="6,1">
+                                            <Grid ColumnDefinitions="*,64,64">
                                                 <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                                            ToolTip.Tip="{Binding Name}" Margin="4,0" />
                                                 <CheckBox Grid.Column="1" Classes="cell" IsChecked="{Binding Included, Mode=TwoWay}"
@@ -217,173 +258,248 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </ScrollViewer>
-                        <CheckBox Grid.Row="4" Content="Match all included" IsChecked="{Binding MatchAll}" />
+                        <CheckBox Grid.Row="4" Content="Match all included" Margin="2,2,0,0" IsChecked="{Binding MatchAll}" />
                     </Grid>
                 </Border>
             </Grid>
-            <GridSplitter x:Name="WorkspaceSplitter" Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Background="{DynamicResource RowDivider}" />
-            <Grid Grid.Column="2" Background="{DynamicResource PanelBackground}">
-                <TabControl SizeChanged="DetailsResized" x:Name="DetailsTabs" Padding="0"
-                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
-                    <TabItem Header="Test details">
-                        <Grid x:Name="DetailPanels" RowSpacing="2">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" MinHeight="84" />
-                                <RowDefinition Height="4" />
-                                <RowDefinition Height="*" MinHeight="116" />
-                            </Grid.RowDefinitions>
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="10,8,10,4" IsVisible="{Binding HasSelectedTest}">
-                                <local:OutcomeIcon Outcome="{Binding SelectedOutcome}" />
-                                <TextBlock Grid.Column="1" Classes="section" Text="{Binding SelectedTitle}" TextTrimming="CharacterEllipsis"
-                                           ToolTip.Tip="{Binding SelectedTitle}" />
-                                <TextBlock Grid.Column="2" Classes="muted" Text="{Binding SelectedDuration}" />
-                            </Grid>
-                            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" Margin="10,4,10,6">
-                                <StackPanel Spacing="6">
-                                    <Border Background="{DynamicResource ErrorSurface}" BorderBrush="{DynamicResource ErrorText}"
-                                            BorderThickness="3,0,0,0" IsVisible="{Binding HasFailure}" Padding="8,5">
-                                        <TextBox x:Name="FailureDetails" Text="{Binding FailureSummary, Mode=OneWay}" IsReadOnly="True"
-                                                 TextWrapping="Wrap" FontFamily="Consolas, Menlo, monospace" AcceptsReturn="True" Foreground="{DynamicResource ErrorText}"
-                                                 Background="Transparent" BorderThickness="0" Padding="0" />
+
+            <GridSplitter x:Name="WorkspaceSplitter" Grid.Column="1" Classes="vsplit" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+
+            <Border Grid.Column="2" Classes="island">
+                <Grid>
+                    <Border Height="1" VerticalAlignment="Top" Margin="0,38,0,0"
+                            Background="{DynamicResource PanelDivider}" IsHitTestVisible="False" />
+                    <TabControl SizeChanged="DetailsResized" x:Name="DetailsTabs" Padding="0"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                        <TabItem Header="Test details">
+                            <Grid x:Name="DetailPanels">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" MinHeight="84" />
+                                    <RowDefinition Height="8" />
+                                    <RowDefinition Height="*" MinHeight="116" />
+                                </Grid.RowDefinitions>
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="14,12,14,6" IsVisible="{Binding HasSelectedTest}">
+                                    <local:OutcomeIcon Outcome="{Binding SelectedOutcome}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Classes="section" FontSize="13.5" Text="{Binding SelectedTitle}"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding SelectedTitle}" />
+                                    <Border Grid.Column="2" Classes="durationPill" VerticalAlignment="Center"
+                                            IsVisible="{Binding SelectedDuration, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                        <TextBlock Classes="muted" Text="{Binding SelectedDuration}" FontSize="11"
+                                                   FontFamily="Cascadia Code, Consolas, Menlo, monospace" />
                                     </Border>
-                                    <TextBlock Classes="section" Text="Stack trace" IsVisible="{Binding Source.HasFrames}" />
-                                    <ListBox x:Name="StackFrames" ItemsSource="{Binding Source.Frames}" IsVisible="{Binding Source.HasFrames}"
-                                             SelectedItem="{Binding Source.SelectedFrame, Mode=TwoWay}" Background="Transparent"
-                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                                        <ListBox.Styles>
-                                            <Style Selector="ListBoxItem">
-                                                <Setter Property="Padding" Value="6,3" />
-                                                <Setter Property="MinHeight" Value="23" />
-                                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                            </Style>
-                                            <Style Selector="ListBoxItem:selected">
-                                                <Setter Property="Background" Value="{DynamicResource SelectionFill}" />
-                                            </Style>
-                                        </ListBox.Styles>
-                                        <ListBox.ItemTemplate>
-                                            <DataTemplate x:DataType="local:SourceFrame">
-                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                    <TextBlock Text="{Binding Method, StringFormat='at {0}'}" FontFamily="Consolas, Menlo, monospace"
-                                                               ToolTip.Tip="{Binding Method}" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Grid.Column="1" Text="{Binding Label}" Foreground="{DynamicResource ActiveText}"
-                                                               TextDecorations="Underline" MaxWidth="200" TextTrimming="CharacterEllipsis"
-                                                               ToolTip.Tip="{Binding BuildPath}" />
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ListBox.ItemTemplate>
-                                    </ListBox>
-                                    <StackPanel IsVisible="{Binding HasFailure}" Spacing="5">
-                                        <ToggleButton x:Name="ShowFullDetails" Content="Full details and output" Padding="6,2" MinHeight="24"
-                                                      Background="Transparent" BorderThickness="0" Foreground="{DynamicResource ActiveText}" />
-                                        <SelectableTextBlock Text="{Binding SelectedDetail}" TextWrapping="Wrap" FontFamily="Consolas, Menlo, monospace"
-                                                             IsVisible="{Binding #ShowFullDetails.IsChecked}" />
-                                    </StackPanel>
-                                    <SelectableTextBlock Text="{Binding SelectedDetail}" IsVisible="{Binding !HasFailure}"
-                                                         TextWrapping="Wrap" FontFamily="Consolas, Menlo, monospace" />
-                                </StackPanel>
-                            </ScrollViewer>
-                            <GridSplitter x:Name="DetailSplitter" Grid.Row="2" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" Background="{DynamicResource RowDivider}" />
-                            <Grid Grid.Row="3" RowDefinitions="Auto,*" RowSpacing="2">
-                                <Grid x:Name="SourceToolbar" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5" Background="{DynamicResource ToolbarBackground}">
-                                    <Grid ColumnDefinitions="Auto,*,2*" Margin="9,0,0,0" ColumnSpacing="7">
-                                        <Border Background="{DynamicResource PrimaryButtonBackground}" CornerRadius="2" VerticalAlignment="Center"
-                                                IsVisible="{Binding Source.IsCSharp}" Padding="4,1">
-                                            <TextBlock Text="C#" Foreground="White" FontWeight="SemiBold" FontSize="11" />
-                                        </Border>
-                                        <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding Source.FileName}" TextTrimming="CharacterEllipsis"
-                                                   VerticalAlignment="Center" ToolTip.Tip="{Binding Source.Message}" />
-                                        <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Source.Message}" TextTrimming="CharacterEllipsis"
-                                                   VerticalAlignment="Center" ToolTip.Tip="{Binding Source.Message}" />
-                                    </Grid>
-                                    <Button Grid.Column="1" Classes="flat link" Content="Open source ↗" IsEnabled="{Binding Source.CanOpen}" Click="OpenSource" />
-                                    <Button Grid.Column="2" Classes="flat" Content="Path mapping…">
-                                        <Button.Flyout>
-                                            <Flyout Placement="Top">
-                                                <StackPanel Width="310" Spacing="5">
-                                                    <TextBox Text="{Binding Source.BuildRoot, Mode=TwoWay}" PlaceholderText="Source root at build time" />
-                                                    <TextBox Text="{Binding Source.LocalRoot, Mode=TwoWay}" PlaceholderText="Local source root" />
-                                                    <Button Content="Apply mapping" Click="ApplySourceMapping" />
-                                                </StackPanel>
-                                            </Flyout>
-                                        </Button.Flyout>
-                                    </Button>
                                 </Grid>
-                                <Border x:Name="SourceViewport" Grid.Row="1" Background="{DynamicResource SourceBackground}">
-                                    <ScrollViewer HorizontalScrollBarVisibility="Auto">
-                                        <ItemsControl ItemsSource="{Binding Source.Lines}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate x:DataType="local:SourceLine">
-                                                    <Border Classes.sourceTarget="{Binding IsTarget}" Padding="4,2" AttachedToVisualTree="SourceLineAttached">
-                                                        <Border.Styles>
-                                                            <Style Selector="Border.sourceTarget">
-                                                                <Setter Property="Background" Value="{DynamicResource SourceHighlight}" />
-                                                            </Style>
-                                                        </Border.Styles>
-                                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                                            <Ellipse Width="6" Height="6" Fill="{DynamicResource ErrorText}" Opacity="{Binding MarkerOpacity}" />
-                                                            <TextBlock Text="{Binding Number}" Width="34" TextAlignment="Right"
-                                                                       Classes="muted" FontFamily="Consolas, Menlo, monospace" />
-                                                            <local:CodeLine Line="{Binding}" FontFamily="Consolas, Menlo, monospace" />
-                                                        </StackPanel>
-                                                    </Border>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </ScrollViewer>
-                                </Border>
+                                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" Margin="14,4,14,8">
+                                    <StackPanel Spacing="10">
+                                        <Border Background="{DynamicResource ErrorSurface}" BorderBrush="{DynamicResource ErrorBorder}"
+                                                BorderThickness="1" CornerRadius="7" ClipToBounds="True" IsVisible="{Binding HasFailure}">
+                                            <Grid ColumnDefinitions="3,*">
+                                                <Border Background="{DynamicResource ErrorAccent}" />
+                                                <TextBox x:Name="FailureDetails" Grid.Column="1" Text="{Binding FailureSummary, Mode=OneWay}" IsReadOnly="True"
+                                                         TextWrapping="Wrap" FontFamily="Cascadia Code, Consolas, Menlo, monospace" FontSize="12"
+                                                         AcceptsReturn="True" Foreground="{DynamicResource ErrorText}"
+                                                         Background="Transparent" BorderThickness="0" Padding="12,9" MinHeight="0" />
+                                            </Grid>
+                                        </Border>
+                                        <StackPanel Spacing="4" IsVisible="{Binding Source.HasFrames}">
+                                            <TextBlock Classes="section" Text="Stack trace" />
+                                            <ListBox x:Name="StackFrames" ItemsSource="{Binding Source.Frames}"
+                                                     SelectedItem="{Binding Source.SelectedFrame, Mode=TwoWay}" Background="Transparent"
+                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                                <ListBox.Styles>
+                                                    <Style Selector="ListBoxItem">
+                                                        <Setter Property="Padding" Value="10,6" />
+                                                        <Setter Property="MinHeight" Value="30" />
+                                                        <Setter Property="CornerRadius" Value="6" />
+                                                        <Setter Property="Margin" Value="0,1" />
+                                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                    </Style>
+                                                    <Style Selector="ListBoxItem:selected">
+                                                        <Setter Property="Background" Value="{DynamicResource SelectionFill}" />
+                                                    </Style>
+                                                    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+                                                        <Setter Property="Background" Value="{DynamicResource SelectionFill}" />
+                                                    </Style>
+                                                </ListBox.Styles>
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="local:SourceFrame">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                                            <TextBlock Text="{Binding Method, StringFormat='at {0}'}"
+                                                                       FontFamily="Cascadia Code, Consolas, Menlo, monospace" FontSize="12"
+                                                                       VerticalAlignment="Center" ToolTip.Tip="{Binding Method}"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding Label}" Foreground="{DynamicResource ActiveText}"
+                                                                       TextDecorations="Underline" MaxWidth="200" TextTrimming="CharacterEllipsis"
+                                                                       VerticalAlignment="Center" FontSize="12" ToolTip.Tip="{Binding BuildPath}" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                        </StackPanel>
+                                        <StackPanel IsVisible="{Binding HasFailure}" Spacing="6">
+                                            <ToggleButton x:Name="ShowFullDetails" Classes="disclosure">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <TextBlock Text="▸" IsVisible="{Binding !#ShowFullDetails.IsChecked}" VerticalAlignment="Center" />
+                                                    <TextBlock Text="▾" IsVisible="{Binding #ShowFullDetails.IsChecked}" VerticalAlignment="Center" />
+                                                    <TextBlock Text="Full details and output" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </ToggleButton>
+                                            <Border Background="{DynamicResource SourceBackground}" BorderBrush="{DynamicResource PanelDivider}"
+                                                    BorderThickness="1" CornerRadius="6" Padding="10,8"
+                                                    IsVisible="{Binding #ShowFullDetails.IsChecked}">
+                                                <SelectableTextBlock Text="{Binding SelectedDetail}" TextWrapping="Wrap"
+                                                                     FontFamily="Cascadia Code, Consolas, Menlo, monospace" FontSize="12" />
+                                            </Border>
+                                        </StackPanel>
+                                        <SelectableTextBlock Text="{Binding SelectedDetail}" IsVisible="{Binding !HasFailure}"
+                                                             TextWrapping="Wrap" FontFamily="Cascadia Code, Consolas, Menlo, monospace" FontSize="12" />
+                                    </StackPanel>
+                                </ScrollViewer>
+
+                                <GridSplitter x:Name="DetailSplitter" Grid.Row="2" Classes="hsplit" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" />
+
+                                <Grid Grid.Row="3" RowDefinitions="Auto,*">
+                                    <Grid x:Name="SourceToolbar" Height="36" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6"
+                                          Background="{DynamicResource PanelHeaderBackground}">
+                                        <Border Grid.ColumnSpan="3" BorderBrush="{DynamicResource PanelDivider}"
+                                                BorderThickness="0,1,0,1" IsHitTestVisible="False" />
+                                        <Grid ColumnDefinitions="Auto,Auto,*" Margin="12,0,0,0" ColumnSpacing="8">
+                                            <Border Background="{DynamicResource PrimaryButtonBackground}" CornerRadius="4" VerticalAlignment="Center"
+                                                    IsVisible="{Binding Source.IsCSharp}" Padding="6,2">
+                                                <TextBlock Text="C#" Foreground="White" FontWeight="SemiBold" FontSize="10.5" />
+                                            </Border>
+                                            <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding Source.FileName}" TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center" ToolTip.Tip="{Binding Source.Message}" />
+                                            <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Source.Message}" TextTrimming="CharacterEllipsis"
+                                                       FontSize="11.5" VerticalAlignment="Center" ToolTip.Tip="{Binding Source.Message}" />
+                                        </Grid>
+                                        <Button Grid.Column="1" Classes="subtle" Content="Open source ↗" IsEnabled="{Binding Source.CanOpen}"
+                                                VerticalAlignment="Center" Click="OpenSource" />
+                                        <Button Grid.Column="2" Classes="subtle" Content="Path mapping…" Margin="0,0,10,0" VerticalAlignment="Center">
+                                            <Button.Flyout>
+                                                <Flyout Placement="Top">
+                                                    <StackPanel Width="310" Spacing="6">
+                                                        <TextBox Text="{Binding Source.BuildRoot, Mode=TwoWay}" PlaceholderText="Source root at build time" />
+                                                        <TextBox Text="{Binding Source.LocalRoot, Mode=TwoWay}" PlaceholderText="Local source root" />
+                                                        <Button Classes="subtle" Content="Apply mapping" Click="ApplySourceMapping" />
+                                                    </StackPanel>
+                                                </Flyout>
+                                            </Button.Flyout>
+                                        </Button>
+                                    </Grid>
+                                    <Border x:Name="SourceViewport" Grid.Row="1" Background="{DynamicResource SourceBackground}">
+                                        <ScrollViewer HorizontalScrollBarVisibility="Auto">
+                                            <ItemsControl ItemsSource="{Binding Source.Lines}" Padding="0,4">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="local:SourceLine">
+                                                        <Border Classes.sourceTarget="{Binding IsTarget}" BorderThickness="3,0,0,0" BorderBrush="Transparent"
+                                                                Padding="6,2.5" AttachedToVisualTree="SourceLineAttached">
+                                                            <Border.Styles>
+                                                                <Style Selector="Border.sourceTarget">
+                                                                    <Setter Property="Background" Value="{DynamicResource SourceHighlight}" />
+                                                                    <Setter Property="BorderBrush" Value="{DynamicResource SourceHighlightAccent}" />
+                                                                </Style>
+                                                            </Border.Styles>
+                                                            <StackPanel Orientation="Horizontal" Spacing="0">
+                                                                <Ellipse Width="6" Height="6" Fill="{DynamicResource ErrorAccent}"
+                                                                         Opacity="{Binding MarkerOpacity}" Margin="2,0,6,0" VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding Number}" Width="34" TextAlignment="Right"
+                                                                           Classes="muted" FontFamily="Cascadia Code, Consolas, Menlo, monospace"
+                                                                           FontSize="12" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                                                <Border Width="1" Background="{DynamicResource GutterDivider}" Margin="0,-3,12,-3" />
+                                                                <local:CodeLine Line="{Binding}" FontFamily="Cascadia Code, Consolas, Menlo, monospace"
+                                                                                FontSize="12" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Border>
+                                </Grid>
                             </Grid>
-                        </Grid>
-                    </TabItem>
-                    <TabItem Header="Run output">
-                        <Grid RowDefinitions="Auto,*" RowSpacing="2">
-                            <StackPanel Orientation="Horizontal" Spacing="5" Margin="6,4">
-                                <Button x:Name="ExportResultButton" Content="Export result XML…" Click="ExportResult" IsEnabled="{Binding CanExportResult}" />
-                                <Button x:Name="ExportLogButton" Content="Export run log…" Click="ExportLog" IsEnabled="{Binding CanExportLog}" />
-                            </StackPanel>
-                            <TextBox Grid.Row="1" Text="{Binding ConsoleText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
-                                     TextWrapping="Wrap" FontFamily="Consolas, Menlo, monospace" Padding="4,2" />
-                        </Grid>
-                    </TabItem>
-                </TabControl>
-                <Viewbox HorizontalAlignment="Right" VerticalAlignment="Top" StretchDirection="DownOnly"
-                         Margin="190,8,10,0" IsVisible="{Binding Progress.IsVisible}">
-                    <StackPanel x:Name="RunTotals" Orientation="Horizontal" Spacing="5">
-                        <StackPanel.Styles>
-                            <Style Selector="StackPanel.compact TextBlock.outcomeLabel">
-                                <Setter Property="IsVisible" Value="False" />
-                            </Style>
-                        </StackPanel.Styles>
-                        <local:OutcomeIcon Outcome="Passed" />
-                        <TextBlock Text="{Binding Progress.Passed}" ToolTip.Tip="Passed" />
-                        <TextBlock Classes="outcomeLabel" Text="passed" Margin="0,0,6,0" />
-                        <local:OutcomeIcon Outcome="Failed" />
-                        <TextBlock Text="{Binding Progress.Failed}" ToolTip.Tip="Failed" />
-                        <TextBlock Classes="outcomeLabel" Text="failed" Margin="0,0,6,0" />
-                        <local:OutcomeIcon Outcome="Skipped" />
-                        <TextBlock Text="{Binding Progress.Skipped}" ToolTip.Tip="Skipped" />
-                        <TextBlock Classes="outcomeLabel" Text="skipped" Margin="0,0,6,0" />
-                        <TextBlock Text="{Binding Progress.Other, StringFormat='{}{0} other'}" IsVisible="{Binding Progress.HasOther}" />
-                    </StackPanel>
-                </Viewbox>
-            </Grid>
+                        </TabItem>
+                        <TabItem Header="Run output">
+                            <Grid RowDefinitions="Auto,*">
+                                <Border Background="{DynamicResource PanelHeaderBackground}" BorderBrush="{DynamicResource PanelDivider}"
+                                        BorderThickness="0,0,0,1" Padding="12,6">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Button x:Name="ExportResultButton" Classes="subtle" Content="Export result XML…" Click="ExportResult" IsEnabled="{Binding CanExportResult}" />
+                                        <Button x:Name="ExportLogButton" Classes="subtle" Content="Export run log…" Click="ExportLog" IsEnabled="{Binding CanExportLog}" />
+                                    </StackPanel>
+                                </Border>
+                                <TextBox Grid.Row="1" Text="{Binding ConsoleText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+                                         TextWrapping="Wrap" FontFamily="Cascadia Code, Consolas, Menlo, monospace" FontSize="12"
+                                         Background="{DynamicResource SourceBackground}" BorderThickness="0" CornerRadius="0" Padding="12,8" />
+                            </Grid>
+                        </TabItem>
+                    </TabControl>
+
+                    <Viewbox HorizontalAlignment="Right" VerticalAlignment="Top" StretchDirection="DownOnly"
+                             Margin="190,7,12,0" IsVisible="{Binding Progress.IsVisible}">
+                        <StackPanel x:Name="RunTotals" Orientation="Horizontal" Spacing="6">
+                            <StackPanel.Styles>
+                                <Style Selector="StackPanel.compact TextBlock.outcomeLabel">
+                                    <Setter Property="IsVisible" Value="False" />
+                                </Style>
+                            </StackPanel.Styles>
+                            <Border Classes="pill pillSuccess">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <local:OutcomeIcon Outcome="Passed" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Progress.Passed}" Foreground="{DynamicResource SuccessText}"
+                                               FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" ToolTip.Tip="Passed" />
+                                    <TextBlock Classes="outcomeLabel" Text="passed" Foreground="{DynamicResource SuccessText}"
+                                               FontSize="11.5" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <Border Classes="pill pillError">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <local:OutcomeIcon Outcome="Failed" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Progress.Failed}" Foreground="{DynamicResource ErrorText}"
+                                               FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" ToolTip.Tip="Failed" />
+                                    <TextBlock Classes="outcomeLabel" Text="failed" Foreground="{DynamicResource ErrorText}"
+                                               FontSize="11.5" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <Border Classes="pill pillSkipped">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <local:OutcomeIcon Outcome="Skipped" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Progress.Skipped}" Foreground="{DynamicResource SkippedText}"
+                                               FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center" ToolTip.Tip="Skipped" />
+                                    <TextBlock Classes="outcomeLabel" Text="skipped" Foreground="{DynamicResource SkippedText}"
+                                               FontSize="11.5" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <Border Classes="pill durationPill" IsVisible="{Binding Progress.HasOther}">
+                                <TextBlock Text="{Binding Progress.Other, StringFormat='{}{0} other'}"
+                                           FontSize="11.5" VerticalAlignment="Center" />
+                            </Border>
+                        </StackPanel>
+                    </Viewbox>
+                </Grid>
+            </Border>
         </Grid>
+
         <Border Grid.Row="2" Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,1,0,0" Padding="12,5">
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
-                <Ellipse Width="7" Height="7" HorizontalAlignment="Left" Fill="{DynamicResource SuccessText}" IsVisible="{Binding CanEdit}" />
-                <Ellipse Width="7" Height="7" HorizontalAlignment="Left" Fill="{DynamicResource ActiveText}" IsVisible="{Binding IsBusy}" />
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10">
+                <Ellipse Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Center" Fill="{DynamicResource SuccessText}" IsVisible="{Binding CanEdit}" />
+                <Ellipse Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Center" Fill="{DynamicResource ActiveText}" IsVisible="{Binding IsBusy}" />
                 <TextBlock Margin="14,0,0,0" Classes="muted" Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}"
                            FontSize="11" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" Classes="muted" Text="{Binding RunnerRuntime}"
                            ToolTip.Tip="{Binding LoadedAssemblyPath}" TextTrimming="CharacterEllipsis"
                            MaxWidth="300" FontSize="11" VerticalAlignment="Center" />
-                <TextBlock x:Name="ProcessUsageStatus" Grid.Column="2" Classes="muted" Text="{Binding Usage.Text}"
+                <Border Grid.Column="2" Width="1" Height="12" Background="{DynamicResource PanelDivider}" VerticalAlignment="Center" />
+                <TextBlock x:Name="ProcessUsageStatus" Grid.Column="3" Classes="muted" Text="{Binding Usage.Text}"
                            MinWidth="132" TextAlignment="Right" FontSize="11" VerticalAlignment="Center"
                            ToolTip.Tip="MyNUnit process. CPU is the percentage of available logical CPU capacity. RAM is resident memory." />
-                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="5">
+                <Border Grid.Column="4" Width="1" Height="12" Background="{DynamicResource PanelDivider}" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <TextBlock Classes="muted" Text="Theme" FontSize="11" VerticalAlignment="Center" />
-                    <ComboBox x:Name="ColorThemePicker" Width="84" BorderThickness="0" Background="Transparent" ItemsSource="{Binding ColorThemes}"
-                              SelectedItem="{Binding ColorTheme, Mode=TwoWay}"
+                    <ComboBox x:Name="ColorThemePicker" Width="88" Height="24" MinHeight="24" Padding="8,0,6,0"
+                              CornerRadius="5" Background="{DynamicResource PanelBackground}"
+                              BorderBrush="{DynamicResource PanelDivider}" BorderThickness="1"
+                              ItemsSource="{Binding ColorThemes}" SelectedItem="{Binding ColorTheme, Mode=TwoWay}"
                               AutomationProperties.Name="Color theme" ToolTip.Tip="Choose System, Light, or Dark appearance" />
                 </StackPanel>
             </Grid>

@@ -3,97 +3,243 @@
              x:Class="MyNUnit.Desktop.App">
     <Application.Resources>
         <ResourceDictionary>
-            <CornerRadius x:Key="ControlCornerRadius">2</CornerRadius>
-            <CornerRadius x:Key="OverlayCornerRadius">3</CornerRadius>
+            <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+            <CornerRadius x:Key="OverlayCornerRadius">8</CornerRadius>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="ErrorSurface" Color="#FFEEEE" />
-                    <SolidColorBrush x:Key="SuccessText" Color="#137A42" />
-                    <SolidColorBrush x:Key="SelectionFill" Color="#D9E9FF" />
-                    <SolidColorBrush x:Key="CodeKeyword" Color="#173CD3" />
-                    <SolidColorBrush x:Key="CodeString" Color="#AC2836" />
-                    <SolidColorBrush x:Key="CodeComment" Color="#31784B" />
-                    <SolidColorBrush x:Key="CodeNumber" Color="#067165" />
-                    <SolidColorBrush x:Key="CodeType" Color="#007789" />
-                    <SolidColorBrush x:Key="WorkspaceBackground" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="ToolbarBackground" Color="#F3F6FA" />
+                    <SolidColorBrush x:Key="WorkspaceBackground" Color="#EFF2F7" />
+                    <SolidColorBrush x:Key="ToolbarBackground" Color="#F8FAFC" />
                     <SolidColorBrush x:Key="PanelBackground" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="SourceBackground" Color="#FCFDFF" />
-                    <SolidColorBrush x:Key="PanelDivider" Color="#B9C6D6" />
-                    <SolidColorBrush x:Key="RowDivider" Color="#DBE4EB" />
-                    <SolidColorBrush x:Key="MutedText" Color="#46596B" />
-                    <SolidColorBrush x:Key="ErrorText" Color="#A33130" />
-                    <SolidColorBrush x:Key="SourceHighlight" Color="#FFDFE2" />
-                    <SolidColorBrush x:Key="ActiveText" Color="#075ACD" />
-                    <SolidColorBrush x:Key="ActiveBorder" Color="#78A7FF" />
-                    <SolidColorBrush x:Key="PrimaryButtonBackground" Color="#0963DF" />
+                    <SolidColorBrush x:Key="PanelHeaderBackground" Color="#F8FAFC" />
+                    <SolidColorBrush x:Key="SourceBackground" Color="#FAFBFE" />
+                    <SolidColorBrush x:Key="InputBackground" Color="#F8FAFC" />
+                    <SolidColorBrush x:Key="SubtleSurface" Color="#F1F5F9" />
+                    <SolidColorBrush x:Key="SubtleSurfaceHover" Color="#E2E8F0" />
+                    <SolidColorBrush x:Key="ProgressTrackBackground" Color="#E6ECF4" />
+                    <SolidColorBrush x:Key="PanelDivider" Color="#E2E8F0" />
+                    <SolidColorBrush x:Key="RowDivider" Color="#EEF2F6" />
+                    <SolidColorBrush x:Key="SplitterHandle" Color="#CBD5E1" />
+                    <SolidColorBrush x:Key="GutterDivider" Color="#E2E8F0" />
+
+                    <SolidColorBrush x:Key="PrimaryText" Color="#0F172A" />
+                    <SolidColorBrush x:Key="MutedText" Color="#64748B" />
+                    <SolidColorBrush x:Key="ActiveText" Color="#2563EB" />
+                    <SolidColorBrush x:Key="ActiveBorder" Color="#93C5FD" />
+                    <SolidColorBrush x:Key="PrimaryButtonBackground" Color="#2563EB" />
+                    <SolidColorBrush x:Key="PrimaryButtonHover" Color="#1D4ED8" />
+                    <SolidColorBrush x:Key="PrimaryButtonPressed" Color="#1E40AF" />
                     <SolidColorBrush x:Key="PrimaryButtonText" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="SystemAccentColorBrush" Color="#0963DF" />
+                    <SolidColorBrush x:Key="SystemAccentColorBrush" Color="#2563EB" />
+
+                    <SolidColorBrush x:Key="SelectionFill" Color="#E8F1FF" />
+                    <SolidColorBrush x:Key="SelectionHover" Color="#DCEAFF" />
+                    <SolidColorBrush x:Key="SelectionAccent" Color="#2563EB" />
+                    <SolidColorBrush x:Key="RowHover" Color="#F1F5F9" />
+
+                    <SolidColorBrush x:Key="SuccessText" Color="#15803D" />
+                    <SolidColorBrush x:Key="SuccessBadgeBackground" Color="#ECFDF5" />
+                    <SolidColorBrush x:Key="SuccessBadgeBorder" Color="#BBF7D0" />
+                    <SolidColorBrush x:Key="ErrorText" Color="#B91C1C" />
+                    <SolidColorBrush x:Key="ErrorAccent" Color="#EF4444" />
+                    <SolidColorBrush x:Key="ErrorSurface" Color="#FEF2F2" />
+                    <SolidColorBrush x:Key="ErrorBorder" Color="#FECACA" />
+                    <SolidColorBrush x:Key="SkippedText" Color="#B45309" />
+                    <SolidColorBrush x:Key="SkippedBadgeBackground" Color="#FFFBEB" />
+                    <SolidColorBrush x:Key="SkippedBadgeBorder" Color="#FDE68A" />
+                    <SolidColorBrush x:Key="SourceHighlight" Color="#FFE4E6" />
+                    <SolidColorBrush x:Key="SourceHighlightAccent" Color="#EF4444" />
+
+                    <SolidColorBrush x:Key="CodeKeyword" Color="#1D4ED8" />
+                    <SolidColorBrush x:Key="CodeString" Color="#BE123C" />
+                    <SolidColorBrush x:Key="CodeComment" Color="#15803D" />
+                    <SolidColorBrush x:Key="CodeNumber" Color="#0F766E" />
+                    <SolidColorBrush x:Key="CodeType" Color="#0369A1" />
+
+                    <SolidColorBrush x:Key="TreeViewItemBackgroundPointerOver" Color="#F1F5F9" />
+                    <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="#E8F1FF" />
+                    <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="#DCEAFF" />
+                    <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPressed" Color="#D2E4FF" />
+                    <SolidColorBrush x:Key="TreeViewItemForegroundSelected" Color="#0F172A" />
+                    <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPointerOver" Color="#0F172A" />
+                    <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPressed" Color="#0F172A" />
+
+                    <SolidColorBrush x:Key="ListBoxItemBackgroundPointerOver" Color="#F1F5F9" />
+                    <SolidColorBrush x:Key="ListBoxItemBackgroundSelected" Color="#E8F1FF" />
+                    <SolidColorBrush x:Key="ListBoxItemBackgroundSelectedPointerOver" Color="#DCEAFF" />
+                    <SolidColorBrush x:Key="ListBoxItemForegroundSelected" Color="#0F172A" />
+
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#2563EB" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#1D4ED8" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminate" Color="#2563EB" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminatePointerOver" Color="#1D4ED8" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="#94A3B8" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" Color="#64748B" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillUnchecked" Color="#FFFFFF" />
+
+                    <SolidColorBrush x:Key="TabItemHeaderForegroundSelected" Color="#0F172A" />
+                    <SolidColorBrush x:Key="TabItemHeaderForegroundSelectedPointerOver" Color="#0F172A" />
+                    <SolidColorBrush x:Key="TabItemHeaderForegroundUnselected" Color="#64748B" />
+                    <SolidColorBrush x:Key="TabItemHeaderForegroundUnselectedPointerOver" Color="#334155" />
+                    <SolidColorBrush x:Key="TabItemHeaderSelectedPipeFill" Color="#2563EB" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="ErrorSurface" Color="#39232C" />
-                    <SolidColorBrush x:Key="SuccessText" Color="#59D697" />
-                    <SolidColorBrush x:Key="SelectionFill" Color="#243F61" />
-                    <SolidColorBrush x:Key="CodeKeyword" Color="#83ACFF" />
-                    <SolidColorBrush x:Key="CodeString" Color="#FFA597" />
-                    <SolidColorBrush x:Key="CodeComment" Color="#70C79C" />
-                    <SolidColorBrush x:Key="CodeNumber" Color="#65D4C4" />
-                    <SolidColorBrush x:Key="CodeType" Color="#6CD3ED" />
-                    <SolidColorBrush x:Key="WorkspaceBackground" Color="#151920" />
-                    <SolidColorBrush x:Key="ToolbarBackground" Color="#202631" />
-                    <SolidColorBrush x:Key="PanelBackground" Color="#191F28" />
-                    <SolidColorBrush x:Key="SourceBackground" Color="#141A22" />
-                    <SolidColorBrush x:Key="PanelDivider" Color="#394555" />
-                    <SolidColorBrush x:Key="RowDivider" Color="#253344" />
-                    <SolidColorBrush x:Key="MutedText" Color="#A7B5C8" />
-                    <SolidColorBrush x:Key="ErrorText" Color="#FFA89F" />
-                    <SolidColorBrush x:Key="SourceHighlight" Color="#502C39" />
-                    <SolidColorBrush x:Key="ActiveText" Color="#8BBBFF" />
-                    <SolidColorBrush x:Key="ActiveBorder" Color="#547CB9" />
-                    <SolidColorBrush x:Key="PrimaryButtonBackground" Color="#286DDC" />
+                    <SolidColorBrush x:Key="WorkspaceBackground" Color="#0E1117" />
+                    <SolidColorBrush x:Key="ToolbarBackground" Color="#141821" />
+                    <SolidColorBrush x:Key="PanelBackground" Color="#181D27" />
+                    <SolidColorBrush x:Key="PanelHeaderBackground" Color="#1A202C" />
+                    <SolidColorBrush x:Key="SourceBackground" Color="#12161F" />
+                    <SolidColorBrush x:Key="InputBackground" Color="#12161F" />
+                    <SolidColorBrush x:Key="SubtleSurface" Color="#1F2633" />
+                    <SolidColorBrush x:Key="SubtleSurfaceHover" Color="#283142" />
+                    <SolidColorBrush x:Key="ProgressTrackBackground" Color="#1F2735" />
+                    <SolidColorBrush x:Key="PanelDivider" Color="#262F40" />
+                    <SolidColorBrush x:Key="RowDivider" Color="#222B3A" />
+                    <SolidColorBrush x:Key="SplitterHandle" Color="#334155" />
+                    <SolidColorBrush x:Key="GutterDivider" Color="#232C3D" />
+
+                    <SolidColorBrush x:Key="PrimaryText" Color="#E6EDF7" />
+                    <SolidColorBrush x:Key="MutedText" Color="#8B9BB4" />
+                    <SolidColorBrush x:Key="ActiveText" Color="#60A5FA" />
+                    <SolidColorBrush x:Key="ActiveBorder" Color="#3B82F6" />
+                    <SolidColorBrush x:Key="PrimaryButtonBackground" Color="#2563EB" />
+                    <SolidColorBrush x:Key="PrimaryButtonHover" Color="#3B82F6" />
+                    <SolidColorBrush x:Key="PrimaryButtonPressed" Color="#1D4ED8" />
                     <SolidColorBrush x:Key="PrimaryButtonText" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="SystemAccentColorBrush" Color="#286DDC" />
+                    <SolidColorBrush x:Key="SystemAccentColorBrush" Color="#3B82F6" />
+
+                    <SolidColorBrush x:Key="SelectionFill" Color="#1E3252" />
+                    <SolidColorBrush x:Key="SelectionHover" Color="#243C61" />
+                    <SolidColorBrush x:Key="SelectionAccent" Color="#3B82F6" />
+                    <SolidColorBrush x:Key="RowHover" Color="#1F2634" />
+
+                    <SolidColorBrush x:Key="SuccessText" Color="#34D399" />
+                    <SolidColorBrush x:Key="SuccessBadgeBackground" Color="#122B23" />
+                    <SolidColorBrush x:Key="SuccessBadgeBorder" Color="#1F4F3E" />
+                    <SolidColorBrush x:Key="ErrorText" Color="#FCA5A5" />
+                    <SolidColorBrush x:Key="ErrorAccent" Color="#EF4444" />
+                    <SolidColorBrush x:Key="ErrorSurface" Color="#2B171D" />
+                    <SolidColorBrush x:Key="ErrorBorder" Color="#592833" />
+                    <SolidColorBrush x:Key="SkippedText" Color="#FBBF24" />
+                    <SolidColorBrush x:Key="SkippedBadgeBackground" Color="#2B2314" />
+                    <SolidColorBrush x:Key="SkippedBadgeBorder" Color="#52411F" />
+                    <SolidColorBrush x:Key="SourceHighlight" Color="#411D28" />
+                    <SolidColorBrush x:Key="SourceHighlightAccent" Color="#EF4444" />
+
+                    <SolidColorBrush x:Key="CodeKeyword" Color="#7AA2F7" />
+                    <SolidColorBrush x:Key="CodeString" Color="#F7A188" />
+                    <SolidColorBrush x:Key="CodeComment" Color="#73C991" />
+                    <SolidColorBrush x:Key="CodeNumber" Color="#56D4C2" />
+                    <SolidColorBrush x:Key="CodeType" Color="#67D4F1" />
+
+                    <SolidColorBrush x:Key="TreeViewItemBackgroundPointerOver" Color="#1F2634" />
+                    <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="#1E3252" />
+                    <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="#243C61" />
+                    <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPressed" Color="#2A4670" />
+                    <SolidColorBrush x:Key="TreeViewItemForegroundSelected" Color="#F8FAFC" />
+                    <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPointerOver" Color="#F8FAFC" />
+                    <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPressed" Color="#F8FAFC" />
+
+                    <SolidColorBrush x:Key="ListBoxItemBackgroundPointerOver" Color="#1F2634" />
+                    <SolidColorBrush x:Key="ListBoxItemBackgroundSelected" Color="#1E3252" />
+                    <SolidColorBrush x:Key="ListBoxItemBackgroundSelectedPointerOver" Color="#243C61" />
+                    <SolidColorBrush x:Key="ListBoxItemForegroundSelected" Color="#F8FAFC" />
+
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#3B82F6" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#60A5FA" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminate" Color="#3B82F6" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminatePointerOver" Color="#60A5FA" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="#475569" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" Color="#64748B" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillUnchecked" Color="#12161F" />
+
+                    <SolidColorBrush x:Key="TabItemHeaderForegroundSelected" Color="#F8FAFC" />
+                    <SolidColorBrush x:Key="TabItemHeaderForegroundSelectedPointerOver" Color="#F8FAFC" />
+                    <SolidColorBrush x:Key="TabItemHeaderForegroundUnselected" Color="#8B9BB4" />
+                    <SolidColorBrush x:Key="TabItemHeaderForegroundUnselectedPointerOver" Color="#CBD5E1" />
+                    <SolidColorBrush x:Key="TabItemHeaderSelectedPipeFill" Color="#3B82F6" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
     </Application.Resources>
     <Application.Styles>
         <FluentTheme DensityStyle="Compact" />
-        <Style Selector="Button">
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="MinHeight" Value="25" />
+
+        <Style Selector="Border.island">
+            <Setter Property="Background" Value="{DynamicResource PanelBackground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PanelDivider}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+
+        <Style Selector="Border.pill">
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="8,3" />
         </Style>
-        <Style Selector="TextBox, ComboBox">
+        <Style Selector="Border.pillSuccess">
+            <Setter Property="Background" Value="{DynamicResource SuccessBadgeBackground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SuccessBadgeBorder}" />
+        </Style>
+        <Style Selector="Border.pillError">
+            <Setter Property="Background" Value="{DynamicResource ErrorSurface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ErrorBorder}" />
+        </Style>
+        <Style Selector="Border.pillSkipped">
+            <Setter Property="Background" Value="{DynamicResource SkippedBadgeBackground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SkippedBadgeBorder}" />
+        </Style>
+        <Style Selector="Border.durationPill">
+            <Setter Property="Background" Value="{DynamicResource SubtleSurface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PanelDivider}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="7,2" />
+        </Style>
+
+        <Style Selector="Button">
             <Setter Property="FontSize" Value="12" />
-            <Setter Property="MinHeight" Value="25" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="CornerRadius" Value="6" />
         </Style>
-        <Style Selector="TabItem">
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="MinHeight" Value="29" />
-            <Setter Property="Padding" Value="9,3" />
+        <Style Selector="Button.toolbar">
+            <Setter Property="Height" Value="30" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Background" Value="{DynamicResource PanelBackground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PanelDivider}" />
+            <Setter Property="BorderThickness" Value="1" />
         </Style>
-        <Style Selector="CheckBox">
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="MinHeight" Value="22" />
-            <Setter Property="Padding" Value="3,0" />
+        <Style Selector="Button.toolbar:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SubtleSurface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PanelDivider}" />
         </Style>
-        <Style Selector="CheckBox.cell">
-            <Setter Property="MinWidth" Value="20" />
-            <Setter Property="Width" Value="20" />
-            <Setter Property="Padding" Value="0" />
+
+        <Style Selector="Button.subtle">
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Background" Value="{DynamicResource SubtleSurface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PanelDivider}" />
+            <Setter Property="BorderThickness" Value="1" />
         </Style>
-        <Style Selector="TextBlock.muted">
-            <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
+        <Style Selector="Button.subtle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SubtleSurfaceHover}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PanelDivider}" />
         </Style>
-        <Style Selector="TextBlock.section">
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-        </Style>
+
         <Style Selector="Button.flat">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="6,3" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="MinHeight" Value="24" />
+        </Style>
+        <Style Selector="Button.flat:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SubtleSurface}" />
         </Style>
         <Style Selector="Button.link">
             <Setter Property="Foreground" Value="{DynamicResource ActiveText}" />
@@ -102,10 +248,127 @@
             <Setter Property="Foreground" Value="{DynamicResource ActiveText}" />
             <Setter Property="BorderBrush" Value="{DynamicResource ActiveBorder}" />
         </Style>
+
         <Style Selector="Button.primary">
             <Setter Property="Background" Value="{DynamicResource PrimaryButtonBackground}" />
             <Setter Property="Foreground" Value="{DynamicResource PrimaryButtonText}" />
+            <Setter Property="BorderThickness" Value="0" />
             <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="CornerRadius" Value="6" />
+        </Style>
+        <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource PrimaryButtonHover}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryButtonText}" />
+        </Style>
+        <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource PrimaryButtonPressed}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryButtonText}" />
+        </Style>
+
+        <Style Selector="ToggleButton.disclosure">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource ActiveText}" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style Selector="ToggleButton.disclosure:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SubtleSurface}" />
+            <Setter Property="Foreground" Value="{DynamicResource ActiveText}" />
+        </Style>
+        <Style Selector="ToggleButton.disclosure:checked /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SelectionFill}" />
+            <Setter Property="Foreground" Value="{DynamicResource ActiveText}" />
+        </Style>
+
+        <Style Selector="TextBox">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Background" Value="{DynamicResource InputBackground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PanelDivider}" />
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="CornerRadius" Value="6" />
+        </Style>
+
+        <Style Selector="TabItem">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="MinHeight" Value="38" />
+            <Setter Property="Padding" Value="14,0" />
+        </Style>
+        <Style Selector="TabItem:selected">
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style Selector="CheckBox">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="MinHeight" Value="22" />
+            <Setter Property="Padding" Value="6,0,0,0" />
+        </Style>
+        <Style Selector="CheckBox /template/ Border#NormalRectangle">
+            <Setter Property="Width" Value="15" />
+            <Setter Property="Height" Value="15" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="CheckBox.cell">
+            <Setter Property="MinWidth" Value="20" />
+            <Setter Property="Width" Value="20" />
+            <Setter Property="Height" Value="20" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
+        </Style>
+        <Style Selector="TextBlock.section">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style Selector="GridSplitter.vsplit">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Width" Value="8" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="Transparent">
+                        <Border Width="3" Height="28" CornerRadius="2"
+                                Background="{DynamicResource SplitterHandle}" Opacity="0.5"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="GridSplitter.vsplit:pointerover /template/ Border > Border">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+
+        <Style Selector="GridSplitter.hsplit">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Height" Value="8" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="Transparent">
+                        <Border Width="28" Height="3" CornerRadius="2"
+                                Background="{DynamicResource SplitterHandle}" Opacity="0.5"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="GridSplitter.hsplit:pointerover /template/ Border > Border">
+            <Setter Property="Opacity" Value="1" />
         </Style>
     </Application.Styles>
 </Application>
