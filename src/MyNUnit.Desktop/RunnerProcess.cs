@@ -13,6 +13,7 @@ internal sealed record RunnerEvent(string Kind, string? Xml = null, string? Text
 internal static class RunnerProcess
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly TimeSpan ShutdownGrace = TimeSpan.FromSeconds(1);
 
     public static async Task<int> ExecuteAsync(string assembly, string[]? tests,
         Func<RunnerEvent, Task> report, CancellationToken cancellationToken)
@@ -43,18 +44,23 @@ internal static class RunnerProcess
             cancellationToken.ThrowIfCancellationRequested();
             using var process = Process.Start(start) ?? throw new InvalidOperationException("The Runner could not start.");
             using var stop = cancellationToken.Register(() => Stop(process));
+            using var drain = new CancellationTokenSource();
+            var stdout = ForwardLinesAsync(process.StandardOutput, "stdout", report, drain.Token);
+            var stderr = ForwardLinesAsync(process.StandardError, "stderr", report, drain.Token);
             try
             {
-                var stdout = ForwardLinesAsync(process.StandardOutput, "stdout", report);
-                var stderr = ForwardLinesAsync(process.StandardError, "stderr", report);
-                await Task.WhenAll(ReadEventsAsync(process, eventPath, report), stdout, stderr);
+                var forcedExit = await ReadEventsAsync(process, eventPath, report, tests is null ? "discovery" : "result");
                 await process.WaitForExitAsync();
                 cancellationToken.ThrowIfCancellationRequested();
-                return process.ExitCode;
+                // A runner stopped after a complete report has no meaningful native exit code.
+                return forcedExit ? 0 : process.ExitCode;
             }
             finally
             {
                 Stop(process);
+                // A surviving child may still hold an inherited stdout/stderr handle.
+                drain.CancelAfter(ShutdownGrace);
+                await Task.WhenAll(stdout, stderr);
             }
         }
         finally
@@ -117,12 +123,14 @@ internal static class RunnerProcess
         return fileName;
     }
 
-    private static async Task ReadEventsAsync(Process process, string path, Func<RunnerEvent, Task> report)
+    private static async Task<bool> ReadEventsAsync(Process process, string path, Func<RunnerEvent, Task> report,
+        string finalKind)
     {
+        var forcedExit = false;
         while (!File.Exists(path) && !process.HasExited)
             await Task.Delay(40).ConfigureAwait(false);
         if (!File.Exists(path))
-            return;
+            return false;
 
         using var reader = new StreamReader(File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
         var buffer = new char[8192];
@@ -134,7 +142,7 @@ internal static class RunnerProcess
             if (count == 0)
             {
                 if (exited)
-                    return;
+                    return forcedExit;
                 await Task.Delay(40).ConfigureAwait(false);
                 continue;
             }
@@ -147,7 +155,11 @@ internal static class RunnerProcess
                 line.Append(buffer, start, index - start);
                 var entry = JsonSerializer.Deserialize<RunnerEvent>(line.ToString(), JsonOptions);
                 if (entry is not null)
+                {
                     await report(entry).ConfigureAwait(false);
+                    if (entry.Kind == finalKind && entry.Xml is not null && !process.HasExited)
+                        forcedExit = await FinishRunnerAsync(process).ConfigureAwait(false);
+                }
                 line.Clear();
                 start = index + 1;
             }
@@ -155,10 +167,43 @@ internal static class RunnerProcess
         }
     }
 
-    private static async Task ForwardLinesAsync(StreamReader stream, string kind, Func<RunnerEvent, Task> report)
+    // Start the grace period only after NUnit has finished teardown and delivered its final report.
+    private static async Task<bool> FinishRunnerAsync(Process process)
     {
-        while (await stream.ReadLineAsync().ConfigureAwait(false) is { } line)
-            await report(new RunnerEvent(kind, Text: line + Environment.NewLine)).ConfigureAwait(false);
+        using var grace = new CancellationTokenSource(ShutdownGrace);
+        try
+        {
+            await process.WaitForExitAsync(grace.Token).ConfigureAwait(false);
+            return false;
+        }
+        catch (OperationCanceledException) when (grace.IsCancellationRequested)
+        {
+            // A foreground thread left behind by a test may keep the runner alive.
+            // Only stop the runner itself, not other processes launched by the tests.
+            try
+            {
+                process.Kill();
+                return true;
+            }
+            catch (InvalidOperationException) when (process.HasExited)
+            {
+                return false;
+            }
+        }
+    }
+
+    private static async Task ForwardLinesAsync(StreamReader stream, string kind, Func<RunnerEvent, Task> report,
+        CancellationToken drain)
+    {
+        try
+        {
+            while (await stream.ReadLineAsync(drain).AsTask().WaitAsync(drain).ConfigureAwait(false) is { } line)
+                await report(new RunnerEvent(kind, Text: line + Environment.NewLine)).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (drain.IsCancellationRequested)
+        {
+            // Stop waiting for EOF after the runner itself is gone.
+        }
     }
 
     private static void Stop(Process process)

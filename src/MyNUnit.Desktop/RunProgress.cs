@@ -172,6 +172,12 @@ internal sealed class RunProgress : Bindable
         }
     }
 
+    public void StopTiming()
+    {
+        clock.Stop();
+        Notify(nameof(Summary));
+    }
+
     public void Finish(string unfinishedOutcome)
     {
         clock.Stop();

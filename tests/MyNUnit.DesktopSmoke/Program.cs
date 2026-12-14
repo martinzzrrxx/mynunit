@@ -398,6 +398,25 @@ await session.Dispatch<int>(async () =>
         string? oldLog = null;
         if (!expectCode)
         {
+            workspace.Search = "LeavesForegroundThreadAlive";
+            Click(runButton);
+            while (workspace.IsBusy && workspace.Progress.Completed == 0)
+                await Task.Delay(25, timeout.Token);
+            Require(workspace.Progress is { Completed: 1, Passed: 1 }, "The foreground-worker test did not finish.");
+            var deadline = Task.Delay(TimeSpan.FromSeconds(4));
+            while (workspace.IsBusy && !deadline.IsCompleted)
+                await Task.Delay(25, timeout.Token);
+            Require(!workspace.IsBusy && workspace.CanRun && runButton.IsEnabled &&
+                ToolTip.GetTip(runButton)?.ToString()?.StartsWith("Run", StringComparison.Ordinal) == true &&
+                workspace.CanExportResult && workspace.CanExportLog,
+                $"Runner lingered after the final report or lost the result: {workspace.Status}, {workspace.Progress.Summary}");
+            var workerLog = await Export(xml: false);
+            Require(workerLog.Contains("foreground worker still alive") && workerLog.Contains("fixture cleanup completed"),
+                "The runner stopped before fixture teardown completed.");
+            var summary = workspace.Progress.Summary;
+            await Task.Delay(250);
+            Require(workspace.Progress.Summary == summary, "The elapsed time kept increasing after completion.");
+
             workspace.Search = "ExitsBeforeReportingResult";
             var interrupted = FindCases(workspace.TestTree).Single();
             await workspace.RunMatchedAsync();

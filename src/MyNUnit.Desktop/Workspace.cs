@@ -696,6 +696,7 @@ internal sealed class Workspace : Bindable
             }
             else if (entry.Kind == "result" && parsed is { } report)
             {
+                Progress.StopTiming();
                 artifacts.RecordResult(report);
                 suiteFailed = IsFailed(report);
                 foreach (var test in report.Descendants("test-case"))

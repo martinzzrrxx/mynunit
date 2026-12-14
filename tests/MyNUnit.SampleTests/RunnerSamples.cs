@@ -91,6 +91,21 @@ public sealed class BrokenFixture
 [Category("ProcessExit")]
 public sealed class ExitingFixture
 {
+    [OneTimeTearDown]
+    public void FinishFixture()
+    {
+        Thread.Sleep(1200);
+        Trace.WriteLine("fixture cleanup completed");
+    }
+
+    [Test]
+    public void LeavesForegroundThreadAlive()
+    {
+        // Simulate a library that forgets to shut down a worker after the test returns.
+        new Thread(() => Thread.Sleep(TimeSpan.FromSeconds(15))) { IsBackground = false }.Start();
+        Console.WriteLine("foreground worker still alive");
+    }
+
     [Test]
     public void ExitsBeforeReportingResult()
     {
