@@ -92,19 +92,29 @@ await session.Dispatch<int>(async () =>
     {
         workspace.Search = "";
         workspace.AdvancedRule = "";
+        var loading = window.FindControl<ProgressBar>("DiscoveryProgress")!;
+        var runButton = window.FindControl<Button>("RunOrStopButton")!;
         workspace.AssemblyPath = Path.Combine(Path.GetDirectoryName(path)!, $"{Guid.NewGuid():N}.dll");
         await workspace.DiscoverAsync();
+        Require(!loading.IsEffectivelyVisible && workspace.CanEdit, "Failed discovery left the workspace busy.");
         Require(!workspace.CanRun && workspace.Status.Contains("not found", StringComparison.OrdinalIgnoreCase),
             $"The missing assembly did not produce a usable error. {workspace.Status}");
 
         workspace.AssemblyPath = path;
+        var discovery = workspace.DiscoverAsync();
+        Require(loading.IsEffectivelyVisible && loading.IsIndeterminate && runButton.IsEnabled && !workspace.CanEdit,
+            "Discovery did not show the loading animation with Stop enabled.");
+        Click(runButton);
+        await discovery;
+        Require(!loading.IsEffectivelyVisible && workspace.CanEdit && workspace.Status.StartsWith("Stopped", StringComparison.Ordinal),
+            $"Stopping discovery did not restore the workspace. {workspace.Status}");
         await workspace.DiscoverAsync();
+        Require(!loading.IsEffectivelyVisible && !loading.IsIndeterminate, "Discovery animation stayed active.");
         Require(workspace.CanRun, workspace.Status);
         Require(workspace.RunnerRuntime.StartsWith(expectCode ? ".NET Framework" : ".NET ", StringComparison.Ordinal),
             $"Unexpected runtime label {workspace.RunnerRuntime}.");
 
         var tree = window.FindControl<TreeView>("Tests")!;
-        var runButton = window.FindControl<Button>("RunOrStopButton")!;
         if (!expectCode)
         {
             workspace.AdvancedRule = "(cat == Network && cat != Quarantined) || cat == ErrorCodes || cat == SetupFailure";

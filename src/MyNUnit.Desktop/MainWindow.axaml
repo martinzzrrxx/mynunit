@@ -486,6 +486,20 @@
             </Border>
         </Grid>
 
+        <Grid Grid.Row="1" Background="#33000000" IsVisible="{Binding IsDiscovering}">
+            <Border HorizontalAlignment="Center" VerticalAlignment="Center" Width="320" Padding="18,15"
+                    Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelDivider}"
+                    BorderThickness="1" CornerRadius="6">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Loading tests…" FontWeight="SemiBold" />
+                    <TextBlock Classes="muted" Text="{Binding AssemblyFileName}" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding AssemblyPath}" />
+                    <ProgressBar x:Name="DiscoveryProgress" Height="4" IsIndeterminate="{Binding IsDiscovering}"
+                                 Foreground="{DynamicResource ActiveText}" AutomationProperties.Name="Loading tests" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
         <Border Grid.Row="2" Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,1,0,0" Padding="12,5">
             <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10">
                 <Ellipse Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Center" Fill="{DynamicResource SuccessText}" IsVisible="{Binding CanEdit}" />

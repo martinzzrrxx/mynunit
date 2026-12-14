@@ -84,9 +84,13 @@ internal sealed class Workspace : Bindable
         set
         {
             if (Set(ref assemblyPath, value))
+            {
+                Notify(nameof(AssemblyFileName));
                 RefreshControls();
+            }
         }
     }
+    public string AssemblyFileName => Path.GetFileName(AssemblyPath.Trim().Trim('"'));
     public WindowLayout? WindowLayout { get; private set; }
     public IReadOnlyList<string> ColorThemes { get; } = ["System", "Light", "Dark"];
     public string ColorTheme
@@ -144,6 +148,7 @@ internal sealed class Workspace : Bindable
         }
     }
     public bool IsBusy => operation is not null;
+    public bool IsDiscovering { get; private set; }
     public bool CanEdit => !IsBusy;
     public bool CanRun => !IsBusy && loadedAssembly == AssemblyPath && matches.Length > 0;
     public bool CanRunOrStop => IsBusy || CanRun;
@@ -270,30 +275,30 @@ internal sealed class Workspace : Bindable
         if (IsBusy || string.IsNullOrWhiteSpace(AssemblyPath))
             return;
 
-        string path;
-        try
-        {
-            path = ResolveAssembly(AssemblyPath);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            Status = exception.Message;
-            return;
-        }
+        await ExecuteAsync(null, DiscoverCoreAsync);
+    }
 
+    private async Task<bool> DiscoverCoreAsync(CancellationToken token)
+    {
+        var input = AssemblyPath;
+        var path = await Task.Run(() => ResolveAssembly(input), token);
+        token.ThrowIfCancellationRequested();
         SaveSelection();
-        TestCase[]? newCatalog = null;
+        string? report = null;
         var runtime = "";
-        var completed = await ExecuteAsync(path, null, entry =>
+        var completed = await RunAssemblyAsync(path, null, entry =>
         {
             if (entry is { Kind: "discovery", Xml: { } xml })
             {
-                newCatalog = TestCatalog.Read(xml);
+                report = xml;
                 runtime = entry.Text ?? "";
             }
-        });
-        if (!completed || newCatalog is null)
-            return;
+        }, token);
+        if (!completed || report is null)
+            return false;
+
+        var newCatalog = await Task.Run(() => TestCatalog.Read(report), token);
+        token.ThrowIfCancellationRequested();
 
         if (!AssemblyPaths.Equals(loadedAssembly, path))
         {
@@ -331,6 +336,7 @@ internal sealed class Workspace : Bindable
         {
             RecentAssemblies = settings.RecentAssemblies.Prepend(path).Distinct(AssemblyPaths).Take(10).ToArray()
         });
+        return true;
     }
 
     public void SavePreset()
@@ -555,7 +561,7 @@ internal sealed class Workspace : Bindable
         }
         RefreshSelectedDetails();
         var suiteFailed = false;
-        var completed = await ExecuteAsync(loadedAssembly, names, entry =>
+        void HandleRunEvent(RunnerEvent entry)
         {
             if (entry is { Kind: "discovery", Xml: { } discovery })
             {
@@ -625,7 +631,8 @@ internal sealed class Workspace : Bindable
                 Notify(nameof(SelectedDetail));
                 UpdateSource();
             }
-        });
+        }
+        var completed = await ExecuteAsync(names, token => RunAssemblyAsync(loadedAssembly, names, HandleRunEvent, token));
         var unfinishedOutcome = Status.StartsWith("Stopped", StringComparison.Ordinal) ? "Stopped" : "Interrupted";
         Progress.Finish(unfinishedOutcome);
         foreach (var node in visibleTests.Values.Where(node => node.Outcome == "Running"))
@@ -677,45 +684,18 @@ internal sealed class Workspace : Bindable
         return milliseconds is > 0 and < 0.01 ? $"<{0.01:0.00} ms" : $"{milliseconds:0.##} ms";
     }
 
-    private async Task<bool> ExecuteAsync(string assembly, string[]? names, Action<RunnerEvent> onEvent)
+    private async Task<bool> ExecuteAsync(string[]? names, Func<CancellationToken, Task<bool>> action)
     {
         using var stop = new CancellationTokenSource();
         operation = stop;
-        var runnerError = "";
-        var stderr = "";
-        var receivedReport = false;
-        var expectedReport = names is null ? "discovery" : "result";
+        IsDiscovering = names is null;
         runLog.Clear();
         RefreshLog();
         Status = names is null ? "Discovering tests…" : $"Running {names.Length:N0} cases…";
         RefreshControls();
         try
         {
-            var path = Path.GetFullPath(assembly.Trim());
-            var code = await RunnerProcess.ExecuteAsync(path, names, async entry =>
-            {
-                await Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    if (entry.Kind is "runner-error" or "stdout" or "stderr" or "no-tests")
-                        AppendLog(entry.Text ?? "");
-                    if (entry.Kind is "runner-error" or "no-tests")
-                        runnerError = entry.Text?.Split('\n', 2)[0].Trim() ?? "";
-                    if (entry.Kind == "stderr" && stderr.Length == 0 && !string.IsNullOrWhiteSpace(entry.Text))
-                        stderr = entry.Text.Trim();
-                    onEvent(entry);
-                    if (entry.Kind == expectedReport && entry.Xml is not null)
-                        receivedReport = true;
-                });
-            }, stop.Token);
-            if (code == 0 || (names is not null && code == 1))
-            {
-                if (receivedReport)
-                    return true;
-
-                Status = $"Runner exited before returning the {expectedReport} report (exit code {code}).";
-                return false;
-            }
-            Status = runnerError.Length > 0 ? runnerError : stderr.Length > 0 ? stderr : $"Runner exited with code {code}.";
+            return await action(stop.Token);
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
@@ -729,9 +709,44 @@ internal sealed class Workspace : Bindable
         finally
         {
             operation = null;
+            IsDiscovering = false;
             RefreshLog();
             RefreshControls();
         }
+        return false;
+    }
+
+    private async Task<bool> RunAssemblyAsync(string path, string[]? names, Action<RunnerEvent> onEvent, CancellationToken token)
+    {
+        var runnerError = "";
+        var stderr = "";
+        var receivedReport = false;
+        var expectedReport = names is null ? "discovery" : "result";
+        var code = await Task.Run(() => RunnerProcess.ExecuteAsync(path, names, async entry =>
+        {
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (entry.Kind is "runner-error" or "stdout" or "stderr" or "no-tests")
+                    AppendLog(entry.Text ?? "");
+                if (entry.Kind is "runner-error" or "no-tests")
+                    runnerError = entry.Text?.Split('\n', 2)[0].Trim() ?? "";
+                if (entry.Kind == "stderr" && stderr.Length == 0 && !string.IsNullOrWhiteSpace(entry.Text))
+                    stderr = entry.Text.Trim();
+                onEvent(entry);
+                if (entry.Kind == expectedReport && entry.Xml is not null)
+                    receivedReport = true;
+            });
+        }, token), token);
+        token.ThrowIfCancellationRequested();
+        if (code == 0 || (names is not null && code == 1))
+        {
+            if (receivedReport)
+                return true;
+
+            Status = $"Runner exited before returning the {expectedReport} report (exit code {code}).";
+            return false;
+        }
+        Status = runnerError.Length > 0 ? runnerError : stderr.Length > 0 ? stderr : $"Runner exited with code {code}.";
         return false;
     }
 
@@ -873,6 +888,7 @@ internal sealed class Workspace : Bindable
     {
         Notify(nameof(Counts));
         Notify(nameof(IsBusy));
+        Notify(nameof(IsDiscovering));
         Notify(nameof(CanEdit));
         Notify(nameof(CanRun));
         Notify(nameof(CanRunOrStop));
