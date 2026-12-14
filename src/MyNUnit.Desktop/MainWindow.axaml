@@ -3,6 +3,7 @@
         xmlns:local="using:MyNUnit.Desktop"
         x:Class="MyNUnit.Desktop.MainWindow"
         x:DataType="local:Workspace"
+        Icon="/Assets/MyNUnit.png"
         Title="{Binding WindowTitle}" Width="1250" Height="800" MinWidth="880" MinHeight="560"
         RequestedThemeVariant="{Binding ColorThemeVariant}"
         Background="{DynamicResource WorkspaceBackground}"
