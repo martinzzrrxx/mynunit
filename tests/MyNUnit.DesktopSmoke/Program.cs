@@ -122,6 +122,9 @@ await session.Dispatch<int>(async () =>
             var actual = XDocument.Parse(await Export(xml: true)).Descendants("test-case")
                 .Select(node => (string)node.Attribute("fullname")!).Order();
             Require(actual.SequenceEqual(expected), "Toolbar ran tests outside the two checked groups.");
+            Require(groups.Single(group => group.Name == "RunnerSamples") is { AllPassed: true, GroupCount: "0/2" } &&
+                groups.Single(group => group.Name == "FailureCodeSamples") is { HasFailures: true, GroupCount: "2/2" } &&
+                parent is { HasFailures: true, GroupCount: "2/5" }, "Collapsed fixture results did not reach the parent.");
             foreach (var group in groups)
                 workspace.CheckGroup(group);
         }
@@ -135,11 +138,16 @@ await session.Dispatch<int>(async () =>
         Click(runButton);
         await WaitForRun();
         Require(workspace.Progress is { Total: 2, Passed: 2 }, "Toolbar ignored individually checked tests.");
+        Require(workspace.TestTree.Single() is { AllPassed: false, HasFailures: false, GroupCount: "0/3" },
+            "A partially run group should stay neutral.");
         foreach (var item in checkedCases)
             item.IsChecked = false;
         Click(runButton);
         await WaitForRun();
         Require(workspace.Progress.Total == 3, "Clearing all checks should restore the full filtered run.");
+        Require(workspace.TestTree.Single() is { HasFailures: true, GroupCount: "1/3" },
+            "A failed child should mark the group as failed exactly once.");
+        VerifyGroupResult(workspace.TestTree.Single(), "Failed", "ErrorText");
         workspace.AdvancedRule = "cat == Network && cat != Quarantined";
         var rerunButton = window.FindControl<Button>("RerunFailedButton")!;
         Require(ReferenceEquals(tree.ItemsSource, workspace.TestTree), "The explorer did not bind to the filtered tree.");
@@ -149,6 +157,8 @@ await session.Dispatch<int>(async () =>
 
         var selected = cases.Single(test => test.Name == $"{passing}(1)");
         var root = workspace.TestTree.Single(node => FindCases([node]).Contains(selected));
+        Require(root is { AllPassed: true, GroupCount: "0/2" }, "Filtering out the failure should restore the passing group.");
+        VerifyGroupResult(root, "Passed", "SuccessText");
         Require(root.IsExpanded && root.Children.Any(child => !child.IsTest) &&
             root.Children.All(child => !child.IsExpanded), "Only the first tree level should expand by default.");
         ClickGroup(root);
@@ -324,6 +334,20 @@ await session.Dispatch<int>(async () =>
             window.MouseDown(menuPoint, MouseButton.Left);
             window.MouseUp(menuPoint, MouseButton.Left);
             await WaitForRun();
+        }
+
+        void VerifyGroupResult(TestNode group, string outcome, string resource)
+        {
+            Dispatcher.UIThread.RunJobs();
+            var icon = tree.GetVisualDescendants().OfType<OutcomeIcon>()
+                .Single(item => ReferenceEquals(item.DataContext, group));
+            Require(icon.IsVisible && icon.Outcome == outcome, $"Expected a {outcome} group icon.");
+            var labels = tree.GetVisualDescendants().OfType<TextBlock>()
+                .Where(label => ReferenceEquals(label.DataContext, group) &&
+                    (label.Text == group.Name || label.Text == group.GroupCount)).ToArray();
+            Require(window.TryFindResource(resource, window.ActualThemeVariant, out var brush) &&
+                labels.Length == 2 && labels.All(label => Equals(label.Foreground, brush)),
+                $"The group name and count should use {resource}.");
         }
 
         void ToggleCheck(TestNode group)

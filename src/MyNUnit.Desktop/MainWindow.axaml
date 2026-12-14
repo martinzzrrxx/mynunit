@@ -156,21 +156,26 @@
                                 <Style Selector="TextBlock.group">
                                     <Setter Property="FontWeight" Value="SemiBold" />
                                 </Style>
+                                <Style Selector="Grid.passed > TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource SuccessText}" />
+                                </Style>
+                                <Style Selector="Grid.failed > TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource ErrorText}" />
+                                </Style>
                             </TreeView.Styles>
                             <TreeView.ItemTemplate>
                                 <TreeDataTemplate x:DataType="local:TestNode" ItemsSource="{Binding Children}">
-                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6" Background="Transparent" Tapped="ToggleTestGroup">
+                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6" Background="Transparent" Tapped="ToggleTestGroup"
+                                          Classes.passed="{Binding AllPassed}" Classes.failed="{Binding HasFailures}">
                                         <CheckBox Classes="cell" IsVisible="{Binding IsTest}" IsChecked="{Binding IsChecked, Mode=TwoWay}"
                                                   AutomationProperties.Name="{Binding Name}" />
                                         <CheckBox Classes="cell" IsVisible="{Binding !IsTest}" IsChecked="{Binding CheckState, Mode=OneWay}"
                                                   Click="CheckTestGroup" AutomationProperties.Name="{Binding Name}" />
-                                        <PathIcon Grid.Column="1" IsVisible="{Binding !IsTest}" Width="14" Height="11"
-                                                  Foreground="{DynamicResource MutedText}"
-                                                  Data="M0,1 H6 L8,3 H16 V14 H0 Z M1.5,2.5 V12.5 H14.5 V4.5 H7.5 L5.5,2.5 Z" />
-                                        <local:OutcomeIcon Grid.Column="1" IsVisible="{Binding IsTest}" Outcome="{Binding Outcome}" />
+                                        <local:OutcomeIcon Grid.Column="1" IsVisible="{Binding ShowOutcomeIcon}" Outcome="{Binding Outcome}" />
                                         <TextBlock Grid.Column="2" Text="{Binding Name}" Classes.group="{Binding !IsTest}" VerticalAlignment="Center"
                                                    TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-                                        <TextBlock Grid.Column="3" Classes="muted" Text="{Binding TestCount}" IsVisible="{Binding !IsTest}"
+                                        <TextBlock Grid.Column="3" Classes="muted" Text="{Binding GroupCount}" IsVisible="{Binding !IsTest}"
+                                                   ToolTip.Tip="Failed / total tests in this group under the current filters"
                                                    FontSize="11" VerticalAlignment="Center" Margin="4,0,6,0" />
                                         <TextBlock Grid.Column="3" Classes="muted" Text="{Binding Duration}" FontSize="11"
                                                    FontFamily="Cascadia Code, Consolas, Menlo, monospace"

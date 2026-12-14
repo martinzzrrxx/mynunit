@@ -898,12 +898,50 @@ internal sealed class TestNode(string name, TestCase? test = null, bool selected
     public TestCase? Case { get; } = test;
     public bool IsTest => Case is not null;
     public bool IsExpanded { get => isExpanded; set => Set(ref isExpanded, value); }
-    public string Outcome { get => outcome; set => Set(ref outcome, value); }
+    public string Outcome
+    {
+        get => IsTest ? outcome : HasFailures ? "Failed" : AllPassed ? "Passed" : "";
+        set
+        {
+            var previous = outcome;
+            if (Set(ref outcome, value))
+                parent?.UpdateResults(previous, value);
+        }
+    }
     public string Duration { get => duration; set => Set(ref duration, value); }
     public List<TestNode> Children { get; } = [];
     private int checkedCount;
+    private int passedCount;
+    private int failedCount;
     public int TestCount { get; private set; }
+    public bool AllPassed => TestCount > 0 && passedCount == TestCount;
+    public bool HasFailures => failedCount > 0;
+    public bool ShowOutcomeIcon => IsTest || HasFailures || AllPassed;
+    public string GroupCount => $"{failedCount:N0}/{TestCount:N0}";
     public bool? CheckState => checkedCount == 0 ? false : checkedCount == TestCount ? true : null;
+
+    // A live event and the final report may both update the same test.
+    private void UpdateResults(string previous, string current)
+    {
+        var wasPassed = AllPassed;
+        var hadFailures = HasFailures;
+        if (previous == "Passed") passedCount--;
+        if (current == "Passed") passedCount++;
+        if (previous == "Failed") failedCount--;
+        if (current == "Failed") failedCount++;
+        if (wasPassed != AllPassed)
+            Notify(nameof(AllPassed));
+        if (hadFailures != HasFailures)
+            Notify(nameof(HasFailures));
+        if (wasPassed != AllPassed || hadFailures != HasFailures)
+        {
+            Notify(nameof(Outcome));
+            Notify(nameof(ShowOutcomeIcon));
+        }
+        if (previous == "Failed" || current == "Failed")
+            Notify(nameof(GroupCount));
+        parent?.UpdateResults(previous, current);
+    }
 
     public void AddCase(bool value)
     {
