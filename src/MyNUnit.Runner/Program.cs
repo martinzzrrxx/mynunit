@@ -38,7 +38,7 @@ try
         var filter = options.CreateFilter();
         runner.LoadTests();
         var discovery = runner.Explore(filter);
-        WriteEvent("discovery", discovery);
+        WriteEvent("discovery", discovery, text: System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
 
         if (options.Command == "discover")
             return 0;

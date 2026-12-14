@@ -107,7 +107,9 @@ internal sealed class Workspace : Bindable
         "Dark" => ThemeVariant.Dark,
         _ => ThemeVariant.Default
     };
+    public string WindowTitle => loadedAssembly is null ? "MyNUnit" : $"MyNUnit   /   {LoadedAssemblyName}";
     public string LoadedAssemblyName => Path.GetFileName(loadedAssembly) ?? "";
+    public string RunnerRuntime { get; private set; } = "";
     public string? LoadedAssemblyPath => loadedAssembly;
     public string Search { get => search; set { if (Set(ref search, value)) UpdateFilterSelection(); } }
     public bool MatchAll { get => matchAll; set { if (Set(ref matchAll, value)) UpdateFilterSelection(); } }
@@ -132,7 +134,15 @@ internal sealed class Workspace : Bindable
     public IReadOnlyList<CategoryChoice> Categories { get; private set; } = [];
     public SourcePreview Source { get; } = new();
     public IReadOnlyList<TestNode> TestTree { get; private set; } = [];
-    public string Counts => $"{matches.Length:N0} of {catalog.Length:N0} cases · {CheckedMatches().Length:N0} checked";
+    public string Counts
+    {
+        get
+        {
+            var count = matches.Length == catalog.Length ? $"{matches.Length:N0} tests" : $"{matches.Length:N0} of {catalog.Length:N0}";
+            var checkedCount = matches.Count(test => checkedTests.Contains(test.FullName));
+            return checkedCount == 0 ? count : $"{count} · {checkedCount:N0} checked";
+        }
+    }
     public bool IsBusy => operation is not null;
     public bool CanEdit => !IsBusy;
     public bool CanRun => !IsBusy && loadedAssembly == AssemblyPath && matches.Length > 0;
@@ -170,7 +180,13 @@ internal sealed class Workspace : Bindable
         }
     }
 
-    public string SelectedTitle => selectedRunTile?.Name ?? SelectedNode?.Case?.Name ?? "";
+    private XElement? SelectedResult => selectedRunTile is { } tile ? tile.Result :
+        SelectedNode?.Case is { } test ? results.GetValueOrDefault(test.FullName) : null;
+    public string SelectedTitle => selectedRunTile?.FullName ?? SelectedNode?.Case?.FullName ?? "";
+    public string SelectedOutcome => selectedRunTile?.Outcome ?? SelectedNode?.Outcome ?? "";
+    public string SelectedDuration => selectedRunTile?.Duration ?? SelectedNode?.Duration ?? "";
+    public bool HasFailure => SelectedResult is { } result && IsFailed(result);
+    public string FailureSummary => SelectedResult is { } result ? ResultMessage(result) : "";
     public bool HasSelectedTest => selectedRunTile is not null || SelectedNode?.IsTest == true;
 
     public void SelectRunTile(RunTile tile)
@@ -219,13 +235,7 @@ internal sealed class Workspace : Bindable
             var duration = FormatTestDuration(result);
             if (duration.Length > 0)
                 text.Append(" · ").Append(duration);
-            if ((string?)result.Attribute("id") is { } resultId && failureCodes.TryGetValue(resultId, out var error))
-                Append($"{error.ExceptionType}{Environment.NewLine}Error code: {error.Code} · HRESULT 0x{error.HResult:X8}");
-            var message = result.Element("failure")?.Element("message")?.Value ?? result.Element("reason")?.Element("message")?.Value;
-            Append(message);
-            var fixtureMessage = FixtureFailure(result)?.Element("message")?.Value;
-            if (!string.IsNullOrWhiteSpace(fixtureMessage) && !(message?.Contains(fixtureMessage, StringComparison.Ordinal) ?? false))
-                Append(fixtureMessage);
+            Append(ResultMessage(result));
             Append(FailureStack(result));
             Append(result.Element("output")?.Value);
             if ((string?)result.Attribute("id") is { } id && testOutput.TryGetValue(id, out var output))
@@ -238,6 +248,20 @@ internal sealed class Workspace : Bindable
                     text.AppendLine().AppendLine().Append(section.TrimEnd());
             }
         }
+    }
+
+    private string ResultMessage(XElement result)
+    {
+        var parts = new List<string>();
+        if ((string?)result.Attribute("id") is { } id && failureCodes.TryGetValue(id, out var error))
+            parts.Add($"{error.ExceptionType}{Environment.NewLine}Error code: {error.Code} · HRESULT 0x{error.HResult:X8}");
+        var message = result.Element("failure")?.Element("message")?.Value ?? result.Element("reason")?.Element("message")?.Value;
+        if (!string.IsNullOrWhiteSpace(message))
+            parts.Add(message.TrimEnd());
+        var fixture = FixtureFailure(result)?.Element("message")?.Value;
+        if (!string.IsNullOrWhiteSpace(fixture) && !(message?.Contains(fixture, StringComparison.Ordinal) ?? false))
+            parts.Add(fixture.TrimEnd());
+        return string.Join(Environment.NewLine, parts);
     }
 
     public async Task DiscoverAsync()
@@ -258,10 +282,14 @@ internal sealed class Workspace : Bindable
 
         SaveSelection();
         TestCase[]? newCatalog = null;
+        var runtime = "";
         var completed = await ExecuteAsync(path, null, entry =>
         {
             if (entry is { Kind: "discovery", Xml: { } xml })
+            {
                 newCatalog = TestCatalog.Read(xml);
+                runtime = entry.Text ?? "";
+            }
         });
         if (!completed || newCatalog is null)
             return;
@@ -287,7 +315,10 @@ internal sealed class Workspace : Bindable
             RefreshSelectedDetails();
         }
         loadedAssembly = path;
+        RunnerRuntime = runtime;
+        Notify(nameof(RunnerRuntime));
         Notify(nameof(LoadedAssemblyName));
+        Notify(nameof(WindowTitle));
         Notify(nameof(LoadedAssemblyPath));
         AssemblyPath = path;
         catalog = newCatalog;
@@ -544,8 +575,8 @@ internal sealed class Workspace : Bindable
                         startedTests[started] = id;
                     if (visibleTests.TryGetValue(started, out var row))
                         row.Outcome = "Running";
-                    if (selectedRunTile?.FullName == started)
-                        Notify(nameof(SelectedDetail));
+                    if (selectedRunTile?.FullName == started || SelectedNode?.Case?.FullName == started)
+                        RefreshSelectedDetails();
                 }
                 else if (node.Name == "test-case" && (string?)node.Attribute("fullname") is { } name)
                 {
@@ -598,7 +629,7 @@ internal sealed class Workspace : Bindable
         Progress.Finish(unfinishedOutcome);
         foreach (var node in visibleTests.Values.Where(node => node.Outcome == "Running"))
             node.Outcome = unfinishedOutcome;
-        Notify(nameof(SelectedDetail));
+        RefreshSelectedDetails();
         if (completed)
         {
             var failed = results.Values.Count(IsFailed);
@@ -703,6 +734,22 @@ internal sealed class Workspace : Bindable
         return false;
     }
 
+    private bool updatingGroup;
+
+    public void CheckGroup(TestNode group)
+    {
+        updatingGroup = true;
+        try
+        {
+            group.CheckDescendants(group.CheckState != true);
+        }
+        finally
+        {
+            updatingGroup = false;
+            RefreshControls();
+        }
+    }
+
     private void ApplyFilter()
     {
         Notify(nameof(HasAdvancedRule));
@@ -732,25 +779,30 @@ internal sealed class Workspace : Bindable
         foreach (var test in matches)
         {
             var siblings = roots;
+            TestNode? parent = null;
+            var isChecked = checkedTests.Contains(test.FullName);
             foreach (var group in test.Groups)
             {
                 if (!groups.TryGetValue(group.Path, out var node))
                 {
-                    node = new TestNode(group.Name) { IsExpanded = siblings == roots || revealMatches };
+                    node = new TestNode(group.Name, parent: parent) { IsExpanded = siblings == roots || revealMatches };
                     siblings.Add(node);
                     groups.Add(group.Path, node);
                 }
+                parent = node;
+                node.AddCase(isChecked);
                 siblings = node.Children;
             }
-            var leaf = new TestNode(test.Name, test, checkedTests.Contains(test.FullName), isChecked =>
+            var leaf = new TestNode(test.Name, test, isChecked, value =>
             {
-                if (isChecked)
+                if (value)
                     checkedTests.Add(test.FullName);
                 else
                     checkedTests.Remove(test.FullName);
                 ScheduleSelectionSave();
-                RefreshControls();
-            });
+                if (!updatingGroup)
+                    RefreshControls();
+            }, parent);
             if (results.TryGetValue(test.FullName, out var result))
             {
                 leaf.Outcome = (string?)result.Attribute("result") ?? "";
@@ -776,9 +828,11 @@ internal sealed class Workspace : Bindable
 
     private void UpdateSource()
     {
-        var result = selectedRunTile is { } tile ? tile.Result :
-            SelectedNode?.Case is { } test ? results.GetValueOrDefault(test.FullName) : null;
-        Source.SetStack(result is null ? null : FailureStack(result));
+        Notify(nameof(SelectedOutcome));
+        Notify(nameof(SelectedDuration));
+        Notify(nameof(HasFailure));
+        Notify(nameof(FailureSummary));
+        Source.SetStack(SelectedResult is { } result ? FailureStack(result) : null);
     }
 
     private static XElement? FixtureFailure(XElement test) => IsFailed(test)
@@ -832,7 +886,7 @@ internal sealed class Workspace : Bindable
     private static bool IsFailed(XElement result) => (string?)result.Attribute("result") == "Failed";
 }
 
-internal sealed class TestNode(string name, TestCase? test = null, bool selected = false, Action<bool>? selectionChanged = null)
+internal sealed class TestNode(string name, TestCase? test = null, bool selected = false, Action<bool>? selectionChanged = null, TestNode? parent = null)
     : Bindable
 {
     private bool isChecked = selected;
@@ -846,13 +900,43 @@ internal sealed class TestNode(string name, TestCase? test = null, bool selected
     public string Outcome { get => outcome; set => Set(ref outcome, value); }
     public string Duration { get => duration; set => Set(ref duration, value); }
     public List<TestNode> Children { get; } = [];
+    private int checkedCount;
+    public int TestCount { get; private set; }
+    public bool? CheckState => checkedCount == 0 ? false : checkedCount == TestCount ? true : null;
+
+    public void AddCase(bool value)
+    {
+        TestCount++;
+        if (value)
+            checkedCount++;
+    }
+
+    public void CheckDescendants(bool value)
+    {
+        if (IsTest)
+            IsChecked = value;
+        else
+            foreach (var child in Children)
+                child.CheckDescendants(value);
+    }
+
+    private void UpdateCheckState(int delta)
+    {
+        checkedCount += delta;
+        Notify(nameof(CheckState));
+        parent?.UpdateCheckState(delta);
+    }
+
     public bool IsChecked
     {
         get => isChecked;
         set
         {
             if (Set(ref isChecked, value))
+            {
                 selectionChanged?.Invoke(value);
+                parent?.UpdateCheckState(value ? 1 : -1);
+            }
         }
     }
 }

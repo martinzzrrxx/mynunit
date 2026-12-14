@@ -100,6 +100,8 @@ await session.Dispatch<int>(async () =>
         workspace.AssemblyPath = path;
         await workspace.DiscoverAsync();
         Require(workspace.CanRun, workspace.Status);
+        Require(workspace.RunnerRuntime.StartsWith(expectCode ? ".NET Framework" : ".NET ", StringComparison.Ordinal),
+            $"Unexpected runtime label {workspace.RunnerRuntime}.");
 
         workspace.AdvancedRule = "(cat == Network && cat != Quarantined) || cat == Quarantined";
         Require(FindCases(workspace.TestTree).Count() == 3, "The category exception did not restore the quarantined case.");
@@ -126,7 +128,17 @@ await session.Dispatch<int>(async () =>
             ClickGroup(branch);
             Require(branch.IsExpanded, "Clicking a nested group did not expand it.");
         }
+        var groupCheck = tree.GetVisualDescendants().OfType<CheckBox>()
+            .Single(box => ReferenceEquals(box.DataContext, root) && box.IsVisible);
+        var checkPoint = groupCheck.TranslatePoint(new Point(9, 10), window)!.Value;
+        window.MouseDown(checkPoint, MouseButton.Left);
+        window.MouseUp(checkPoint, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        Require(root.IsExpanded && root.CheckState == true && cases.All(node => node.IsChecked),
+            "Checking a group should select its children and keep it expanded.");
+        workspace.CheckGroup(root);
         selected.IsChecked = true;
+        Require(root.CheckState is null, "A partial selection should have a mixed checkbox.");
         workspace.SelectedNode = cases.Single(test => test != selected);
         await RunFromTree(selected, "Run this test");
         Require(workspace.Status == "1 completed · 0 failed" && selected.Outcome == "Passed",
@@ -171,6 +183,7 @@ await session.Dispatch<int>(async () =>
         {
             workspace.Progress.PropertyChanged -= ObserveProgress;
         }
+        Require(workspace.Progress.Passed == 2 && workspace.Progress.Failed == 0, "Wrong pass and failure counts.");
         Require(sawPartialProgress && workspace.Progress is { Total: 2, Completed: 2 } &&
             cases.All(test => test.Duration.Length > 0), "Batch progress did not update as each case finished.");
 
@@ -186,6 +199,8 @@ await session.Dispatch<int>(async () =>
         Require(failure.Duration.Length > 0 && workspace.Progress.Completed == workspace.Progress.Total,
             "A failed result did not count toward progress or report its duration.");
         Require(workspace.Source.Lines.Any(line => line.IsTarget), "The source preview did not load the failed line.");
+        Require(workspace.Progress.Failed == 1 && workspace.Progress.Passed == 0 &&
+            window.FindControl<ListBox>("StackFrames")?.SelectedItem is SourceFrame, "Failure counts or source selection missing.");
         var failureReport = XDocument.Parse(await Export(xml: true));
         Require((string?)failureReport.Root?.Attribute("result") == "Failed" &&
             failureReport.Descendants("failure").Any(node => node.Value.Contains(message, StringComparison.Ordinal)) &&

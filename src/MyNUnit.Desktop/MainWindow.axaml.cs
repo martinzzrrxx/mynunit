@@ -111,6 +111,11 @@ internal sealed partial class MainWindow : Window
         return workspace.DiscoverAsync();
     }
 
+    private void DetailsResized(object? sender, SizeChangedEventArgs e) =>
+        RunTotals.Classes.Set("compact", e.NewSize.Width < 540);
+
+    private void OpenCategoryRule(object? sender, RoutedEventArgs e) => RuleButton.Flyout?.ShowAt(RuleButton);
+
     private void ClearCategoryFilters(object? sender, RoutedEventArgs e) => workspace.ClearCategoryFilters();
     private void SavePreset(object? sender, RoutedEventArgs e) => workspace.SavePreset();
     private void ApplyPreset(object? sender, RoutedEventArgs e) => workspace.ApplyPreset();
@@ -124,8 +129,16 @@ internal sealed partial class MainWindow : Window
 
     private async void RerunFailed(object? sender, RoutedEventArgs e) => await workspace.RerunFailedAsync();
 
+    private void CheckTestGroup(object? sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { DataContext: TestNode group })
+            workspace.CheckGroup(group);
+    }
+
     private void ToggleTestGroup(object? sender, TappedEventArgs e)
     {
+        if ((e.Source as Control)?.FindAncestorOfType<CheckBox>(includeSelf: true) is not null)
+            return;
         if (sender is Control { DataContext: TestNode { IsTest: false } group })
         {
             group.IsExpanded = !group.IsExpanded;
@@ -201,6 +214,12 @@ internal sealed partial class MainWindow : Window
         {
             workspace.ReportExport($"Could not export {label}. {exception.Message}");
         }
+    }
+
+    private void SourceLineAttached(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (sender is Border { DataContext: SourceLine { IsTarget: true } } line)
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => line.BringIntoView(), Avalonia.Threading.DispatcherPriority.Loaded);
     }
 
     private async void OpenSource(object? sender, RoutedEventArgs e)

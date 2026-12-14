@@ -3,12 +3,16 @@ using System.Text.RegularExpressions;
 
 namespace MyNUnit.Desktop;
 
-internal sealed record SourceFrame(string BuildPath, int Line)
+internal sealed record SourceFrame(string BuildPath, int Line, string Method)
 {
-    public string Label => $"{BuildPath.Replace('\\', '/').Split('/')[^1]}:{Line}";
+    public string FileName => BuildPath.Replace('\\', '/').Split('/')[^1];
+    public string Label => $"{FileName}:{Line}";
 }
 
-internal sealed record SourceLine(int Number, string Text, bool IsTarget);
+internal sealed record SourceLine(int Number, string Text, bool IsTarget, bool IsCSharp)
+{
+    public double MarkerOpacity => IsTarget ? 1 : 0;
+}
 
 internal sealed partial class SourcePreview : Bindable
 {
@@ -21,6 +25,9 @@ internal sealed partial class SourcePreview : Bindable
     public IReadOnlyList<SourceLine> Lines { get; private set; } = [];
     public string BuildRoot { get; set; } = "";
     public string LocalRoot { get; set; } = "";
+    public bool HasFrames => Frames.Count > 0;
+    public string FileName => SelectedFrame?.FileName ?? "Source";
+    public bool IsCSharp => FileName.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
     public bool CanOpen => localFile is not null;
     public string? LocalFile => localFile;
     public string Message { get => message; private set => Set(ref message, value); }
@@ -43,9 +50,10 @@ internal sealed partial class SourcePreview : Bindable
         previousStack = stack;
         Frames = stack is null ? [] : FramePattern().Matches(stack)
             .Select(match => int.TryParse(match.Groups["line"].Value, NumberStyles.None, CultureInfo.InvariantCulture,
-                    out var line) && line > 0 ? new SourceFrame(match.Groups["path"].Value, line) : null)
+                    out var line) && line > 0 ? new SourceFrame(match.Groups["path"].Value, line, match.Groups["method"].Value) : null)
             .OfType<SourceFrame>().Distinct().ToArray();
         Notify(nameof(Frames));
+        Notify(nameof(HasFrames));
         SelectedFrame = Frames.FirstOrDefault(frame => File.Exists(Resolve(frame.BuildPath))) ?? Frames.FirstOrDefault();
     }
 
@@ -68,10 +76,11 @@ internal sealed partial class SourcePreview : Bindable
                 return;
             }
 
-            const int context = 5;
+            const int context = 9;
+            var isCSharp = file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
             var first = Math.Max(1, frame.Line - context);
             Lines = File.ReadLines(file).Skip(first - 1).Take(frame.Line - first + context + 1)
-                .Select((text, index) => new SourceLine(first + index, text, first + index == frame.Line)).ToArray();
+                .Select((text, index) => new SourceLine(first + index, text, first + index == frame.Line, isCSharp)).ToArray();
             localFile = file;
             Message = Lines.Any(line => line.IsTarget) ? $"{file}:{frame.Line}" : $"Line {frame.Line} is unavailable in {file}.";
         }
@@ -81,6 +90,8 @@ internal sealed partial class SourcePreview : Bindable
         }
         finally
         {
+            Notify(nameof(FileName));
+            Notify(nameof(IsCSharp));
             Notify(nameof(Lines));
             Notify(nameof(CanOpen));
         }
@@ -108,6 +119,6 @@ internal sealed partial class SourcePreview : Bindable
         return !normalized.StartsWith("//", StringComparison.Ordinal) && Path.IsPathFullyQualified(path) ? path : null;
     }
 
-    [GeneratedRegex(@"^\s*at [^\r\n]+ in (?<path>[^\r\n]+):line (?<line>\d+)[ \t\r]*$", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^\s*at (?<method>[^\r\n]+) in (?<path>[^\r\n]+):line (?<line>\d+)[ \t\r]*$", RegexOptions.Multiline)]
     private static partial Regex FramePattern();
 }

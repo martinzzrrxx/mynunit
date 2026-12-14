@@ -44,7 +44,7 @@ try
 
             var filter = NUnit2FrameworkDriver.CreateNUnit2TestFilter(options.CreateFilter());
             var discovery = runner.Test.ToXml(filter).OuterXml;
-            WriteEvent("discovery", discovery);
+            WriteEvent("discovery", discovery, text: System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
 
             if (options.Command == "discover")
                 return 0;

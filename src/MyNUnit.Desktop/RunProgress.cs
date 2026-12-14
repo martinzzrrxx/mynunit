@@ -18,6 +18,11 @@ internal sealed class RunProgress : Bindable
 
     public bool IsVisible => clock.IsRunning || Total > 0;
     public int Completed { get; private set; }
+    public int Passed { get; private set; }
+    public int Failed { get; private set; }
+    public int Skipped { get; private set; }
+    public int Other => Completed - Passed - Failed - Skipped;
+    public bool HasOther => Other > 0;
     public int Total => tiles.Count;
     public string Summary => $"{Completed:N0}/{Total:N0} · {clock.Elapsed.TotalSeconds:0.0} s";
     public IReadOnlyList<RunTile> VisibleTiles { get; private set; } = [];
@@ -43,7 +48,7 @@ internal sealed class RunProgress : Bindable
         tiles.Clear();
         byId.Clear();
         byName.Clear();
-        Completed = 0;
+        Completed = Passed = Failed = Skipped = 0;
         page = 0;
         follow = true;
         foreach (var tile in cases)
@@ -89,7 +94,15 @@ internal sealed class RunProgress : Bindable
     public void TestFinished(string name, XElement node, string duration)
     {
         var tile = FindOrAdd(name, node);
-        if (tile.Result is null)
+        var previous = tile.Outcome;
+        var firstReport = tile.Result is null;
+        tile.Complete(node, duration);
+        if (!firstReport && previous == tile.Outcome)
+            return;
+        if (!firstReport)
+            CountOutcome(previous, -1);
+        CountOutcome(tile.Outcome, 1);
+        if (firstReport)
         {
             Completed++;
             var tilePage = tile.Index / pageSize;
@@ -98,9 +111,18 @@ internal sealed class RunProgress : Bindable
                 page = tilePage;
                 RefreshPage();
             }
-            NotifyCounts();
         }
-        tile.Complete(node, duration);
+        NotifyCounts();
+    }
+
+    private void CountOutcome(string outcome, int delta)
+    {
+        switch (outcome)
+        {
+            case "Passed": Passed += delta; break;
+            case "Failed": Failed += delta; break;
+            case "Skipped": Skipped += delta; break;
+        }
     }
 
     public void Finish(string unfinishedOutcome)
@@ -161,6 +183,11 @@ internal sealed class RunProgress : Bindable
     {
         Notify(nameof(IsVisible));
         Notify(nameof(Total));
+        Notify(nameof(Passed));
+        Notify(nameof(Failed));
+        Notify(nameof(Skipped));
+        Notify(nameof(Other));
+        Notify(nameof(HasOther));
         Notify(nameof(Completed));
         Notify(nameof(Summary));
     }
@@ -168,8 +195,8 @@ internal sealed class RunProgress : Bindable
 
 internal sealed class RunTile(string fullName, string name, string? id = null) : Bindable
 {
-    private static readonly IBrush Passed = Brush.Parse("#2A9064");
-    private static readonly IBrush Failed = Brush.Parse("#D84F60");
+    private static readonly IBrush Passed = Brush.Parse("#1B9B51");
+    private static readonly IBrush Failed = Brush.Parse("#E24150");
     private static readonly IBrush Running = Brush.Parse("#3B82CB");
     private static readonly IBrush Skipped = Brush.Parse("#A47E30");
     private static readonly IBrush Pending = Brush.Parse("#65798E");
@@ -183,7 +210,8 @@ internal sealed class RunTile(string fullName, string name, string? id = null) :
     public string Duration { get; private set; } = "";
     public XElement? Result { get; private set; }
     public string Summary => Duration.Length == 0 ? $"{FullName}\n{Outcome}" : $"{FullName}\n{Outcome} · {Duration}";
-    public IBrush Fill => Outcome switch
+    public IBrush Fill => ColorFor(Outcome);
+    public static IBrush ColorFor(string outcome) => outcome switch
     {
         "Passed" => Passed,
         "Failed" => Failed,

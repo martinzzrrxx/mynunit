@@ -7,36 +7,52 @@
             <CornerRadius x:Key="OverlayCornerRadius">3</CornerRadius>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="WorkspaceBackground" Color="#F0F4F7" />
-                    <SolidColorBrush x:Key="ToolbarBackground" Color="#E9EFF4" />
+                    <SolidColorBrush x:Key="ErrorSurface" Color="#FFEEEE" />
+                    <SolidColorBrush x:Key="SuccessText" Color="#137A42" />
+                    <SolidColorBrush x:Key="SelectionFill" Color="#D9E9FF" />
+                    <SolidColorBrush x:Key="CodeKeyword" Color="#173CD3" />
+                    <SolidColorBrush x:Key="CodeString" Color="#AC2836" />
+                    <SolidColorBrush x:Key="CodeComment" Color="#31784B" />
+                    <SolidColorBrush x:Key="CodeNumber" Color="#067165" />
+                    <SolidColorBrush x:Key="CodeType" Color="#007789" />
+                    <SolidColorBrush x:Key="WorkspaceBackground" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="ToolbarBackground" Color="#F3F6FA" />
                     <SolidColorBrush x:Key="PanelBackground" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="SourceBackground" Color="#F6F8FA" />
-                    <SolidColorBrush x:Key="PanelDivider" Color="#AABAC8" />
+                    <SolidColorBrush x:Key="SourceBackground" Color="#FCFDFF" />
+                    <SolidColorBrush x:Key="PanelDivider" Color="#B9C6D6" />
                     <SolidColorBrush x:Key="RowDivider" Color="#DBE4EB" />
                     <SolidColorBrush x:Key="MutedText" Color="#46596B" />
                     <SolidColorBrush x:Key="ErrorText" Color="#A33130" />
-                    <SolidColorBrush x:Key="SourceHighlight" Color="#FFE4BC" />
-                    <SolidColorBrush x:Key="ActiveText" Color="#00654F" />
-                    <SolidColorBrush x:Key="ActiveBorder" Color="#3B8273" />
-                    <SolidColorBrush x:Key="PrimaryButtonBackground" Color="#08745E" />
+                    <SolidColorBrush x:Key="SourceHighlight" Color="#FFDFE2" />
+                    <SolidColorBrush x:Key="ActiveText" Color="#075ACD" />
+                    <SolidColorBrush x:Key="ActiveBorder" Color="#78A7FF" />
+                    <SolidColorBrush x:Key="PrimaryButtonBackground" Color="#0963DF" />
                     <SolidColorBrush x:Key="PrimaryButtonText" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="SystemAccentColorBrush" Color="#08745E" />
+                    <SolidColorBrush x:Key="SystemAccentColorBrush" Color="#0963DF" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="WorkspaceBackground" Color="#121922" />
-                    <SolidColorBrush x:Key="ToolbarBackground" Color="#182330" />
-                    <SolidColorBrush x:Key="PanelBackground" Color="#192431" />
-                    <SolidColorBrush x:Key="SourceBackground" Color="#101720" />
-                    <SolidColorBrush x:Key="PanelDivider" Color="#2A3948" />
+                    <SolidColorBrush x:Key="ErrorSurface" Color="#39232C" />
+                    <SolidColorBrush x:Key="SuccessText" Color="#59D697" />
+                    <SolidColorBrush x:Key="SelectionFill" Color="#243F61" />
+                    <SolidColorBrush x:Key="CodeKeyword" Color="#83ACFF" />
+                    <SolidColorBrush x:Key="CodeString" Color="#FFA597" />
+                    <SolidColorBrush x:Key="CodeComment" Color="#70C79C" />
+                    <SolidColorBrush x:Key="CodeNumber" Color="#65D4C4" />
+                    <SolidColorBrush x:Key="CodeType" Color="#6CD3ED" />
+                    <SolidColorBrush x:Key="WorkspaceBackground" Color="#151920" />
+                    <SolidColorBrush x:Key="ToolbarBackground" Color="#202631" />
+                    <SolidColorBrush x:Key="PanelBackground" Color="#191F28" />
+                    <SolidColorBrush x:Key="SourceBackground" Color="#141A22" />
+                    <SolidColorBrush x:Key="PanelDivider" Color="#394555" />
                     <SolidColorBrush x:Key="RowDivider" Color="#253344" />
                     <SolidColorBrush x:Key="MutedText" Color="#A7B5C8" />
                     <SolidColorBrush x:Key="ErrorText" Color="#FFA89F" />
-                    <SolidColorBrush x:Key="SourceHighlight" Color="#624635" />
-                    <SolidColorBrush x:Key="ActiveText" Color="#86E2CC" />
-                    <SolidColorBrush x:Key="ActiveBorder" Color="#477F75" />
-                    <SolidColorBrush x:Key="PrimaryButtonBackground" Color="#57D4B6" />
-                    <SolidColorBrush x:Key="PrimaryButtonText" Color="#102822" />
-                    <SolidColorBrush x:Key="SystemAccentColorBrush" Color="#57D4B6" />
+                    <SolidColorBrush x:Key="SourceHighlight" Color="#502C39" />
+                    <SolidColorBrush x:Key="ActiveText" Color="#8BBBFF" />
+                    <SolidColorBrush x:Key="ActiveBorder" Color="#547CB9" />
+                    <SolidColorBrush x:Key="PrimaryButtonBackground" Color="#286DDC" />
+                    <SolidColorBrush x:Key="PrimaryButtonText" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="SystemAccentColorBrush" Color="#286DDC" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
@@ -73,6 +89,14 @@
         <Style Selector="TextBlock.section">
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.flat">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="6,3" />
+        </Style>
+        <Style Selector="Button.link">
+            <Setter Property="Foreground" Value="{DynamicResource ActiveText}" />
         </Style>
         <Style Selector="Button.active">
             <Setter Property="Foreground" Value="{DynamicResource ActiveText}" />
