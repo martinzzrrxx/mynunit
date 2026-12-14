@@ -94,6 +94,28 @@
                                ToolTip.Tip="{Binding Progress.Summary}" />
                 </Grid>
                 <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button x:Name="ExportRunButton" Classes="toolbar runControl" IsEnabled="{Binding CanExportRun}"
+                            AutomationProperties.Name="Export last run" ToolTip.ShowOnDisabled="True"
+                            ToolTip.Tip="Export results or logs for all tests in the last run">
+                        <PathIcon Width="14" Height="14" Data="M7,0 H9 V8 L12,5 L13.4,6.4 L8,11.8 L2.6,6.4 L4,5 L7,8 Z M0,11 H2 V14 H14 V11 H16 V16 H0 Z" />
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedRight">
+                                <StackPanel MinWidth="190" MaxWidth="320" Spacing="4">
+                                    <TextBlock Text="Export all tests from last run" FontWeight="SemiBold" />
+                                    <TextBlock Classes="muted" Text="{Binding ExportFileStem}" ToolTip.Tip="{Binding ExportFileStem}"
+                                               TextTrimming="CharacterEllipsis" FontSize="11" />
+                                    <Border Background="{DynamicResource PanelDivider}" Height="1" Margin="0,4" />
+                                    <Button x:Name="ExportResultButton" Classes="flat" Content="NUnit results (.xml)…"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            Click="ExportResult" IsEnabled="{Binding CanExportResult}" />
+                                    <Button x:Name="ExportLogButton" Classes="flat" Content="Run log (.log)…"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            Click="ExportLog" IsEnabled="{Binding CanExportLog}" />
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Border Width="1" Height="18" Background="{DynamicResource PanelDivider}" VerticalAlignment="Center" />
                     <Button x:Name="RerunFailedButton" Classes="toolbar runControl"
                             Click="RerunFailed" IsEnabled="{Binding CanRerun}"
                             AutomationProperties.Name="Rerun failed tests" ToolTip.ShowOnDisabled="True"
@@ -447,18 +469,9 @@
                             </Grid>
                         </TabItem>
                         <TabItem Header="Run output">
-                            <Grid RowDefinitions="Auto,*">
-                                <Border Background="{DynamicResource PanelHeaderBackground}" BorderBrush="{DynamicResource PanelDivider}"
-                                        BorderThickness="0,0,0,1" Padding="12,6">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <Button x:Name="ExportResultButton" Classes="subtle" Content="Export result XML…" Click="ExportResult" IsEnabled="{Binding CanExportResult}" />
-                                        <Button x:Name="ExportLogButton" Classes="subtle" Content="Export run log…" Click="ExportLog" IsEnabled="{Binding CanExportLog}" />
-                                    </StackPanel>
-                                </Border>
-                                <TextBox Grid.Row="1" Text="{Binding ConsoleText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
-                                         TextWrapping="Wrap" FontFamily="Cascadia Code, Consolas, Menlo, monospace" FontSize="12"
-                                         Background="{DynamicResource SourceBackground}" BorderThickness="0" CornerRadius="0" Padding="12,8" />
-                            </Grid>
+                            <TextBox Text="{Binding ConsoleText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+                                     TextWrapping="Wrap" FontFamily="Cascadia Code, Consolas, Menlo, monospace" FontSize="12"
+                                     Background="{DynamicResource SourceBackground}" BorderThickness="0" CornerRadius="0" Padding="12,8" />
                         </TabItem>
                     </TabControl>
 

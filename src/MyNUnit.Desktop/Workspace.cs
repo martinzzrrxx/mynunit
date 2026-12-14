@@ -202,6 +202,7 @@ internal sealed class Workspace : Bindable
     public string ConsoleText { get => consoleText; private set => Set(ref consoleText, value); }
     public bool CanExportResult => !IsBusy && lastRun?.HasResult == true;
     public bool CanExportLog => !IsBusy && lastRun?.HasLog == true;
+    public bool CanExportRun => CanExportResult || CanExportLog;
     public string ExportFileStem => lastRun?.FileStem ?? "MyNUnit";
     public RunProgress Progress { get; } = new();
     public ProcessUsage Usage { get; } = new();
@@ -956,6 +957,8 @@ internal sealed class Workspace : Bindable
         Notify(nameof(CanApplyPreset));
         Notify(nameof(CanExportResult));
         Notify(nameof(CanExportLog));
+        Notify(nameof(CanExportRun));
+        Notify(nameof(ExportFileStem));
     }
 
     private static bool IsFailed(XElement result) => (string?)result.Attribute("result") == "Failed";

@@ -256,6 +256,7 @@ await session.Dispatch<int>(async () =>
             "The test details did not show the same duration as the tree.");
         Require(markers.All(marker => workspace.ConsoleText.Contains(marker, StringComparison.Ordinal)),
             "The run lost Console or Trace output.");
+        VerifyExportMenu(hasXml: true);
         var report = XDocument.Parse(await Export(xml: true));
         var test = report.Descendants("test-case").Single();
         Require(report.Root?.Name == "test-run" && (string?)report.Root.Attribute("passed") == "1" &&
@@ -371,6 +372,7 @@ await session.Dispatch<int>(async () =>
             $"The tool did not recover cleanly from cancellation. {workspace.Status}");
         Require(workspace.Progress is { Total: 1, Completed: 0 } &&
             workspace.Progress.Tiles.Single().Outcome == "Stopped", "Cancellation should preserve the last reported progress.");
+        VerifyExportMenu(hasXml: false);
         Require(!workspace.CanExportResult && workspace.CanExportLog &&
             (await Export(xml: false)).Contains(marker, StringComparison.Ordinal), "Cancellation should preserve its partial log only.");
 
@@ -440,6 +442,18 @@ await session.Dispatch<int>(async () =>
         {
             while (workspace.IsBusy)
                 await Task.Delay(25, timeout.Token);
+        }
+
+        void VerifyExportMenu(bool hasXml)
+        {
+            var export = window.FindControl<Button>("ExportRunButton")!;
+            Require(export.IsEnabled && export.FindAncestorOfType<TabControl>() is null,
+                "Export should be available from the global toolbar.");
+            Tap(window, export, new Point(12, 12));
+            Require(export.Flyout!.IsOpen && window.FindControl<Button>("ExportResultButton")!.IsEnabled == hasXml &&
+                window.FindControl<Button>("ExportLogButton")!.IsEnabled, "Incorrect last-run export options.");
+            export.Flyout.Hide();
+            Dispatcher.UIThread.RunJobs();
         }
 
         static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

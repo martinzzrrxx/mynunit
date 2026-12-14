@@ -313,13 +313,14 @@ internal sealed partial class MainWindow : Window
 
     private async Task ExportAsync(bool xml)
     {
+        ExportRunButton.Flyout?.Hide();
         var extension = xml ? "xml" : "log";
         var label = xml ? "NUnit result XML" : "Run log";
         try
         {
             var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "Export " + label,
+                Title = $"Export {label} from the last run",
                 SuggestedFileName = $"{workspace.ExportFileStem}.{extension}",
                 DefaultExtension = extension,
                 ShowOverwritePrompt = true,

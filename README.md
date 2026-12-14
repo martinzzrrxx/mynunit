@@ -38,7 +38,7 @@ Category filters 中的 **Presets…** 可以按名称保存和加载包含、�
 
 底部状态栏显示测试进程使用的 .NET 版本，并约每秒刷新 MyNUnit 界面进程的 CPU 占用率和常驻内存用量。CPU 占用率按可用逻辑处理器的总容量计算，内存以 MiB 显示。
 
-在 **Run output** 页签可导出最近一次运行的 NUnit 结果 XML 或完整的 Console / Trace 日志。停止运行后，已收到的日志仍可导出。有最终报告时才会启用 XML 导出。
+点击顶部工具栏的 **Export last run** 下载图标，可导出最近一次运行的 NUnit 结果 XML 或完整的 Console / Trace 日志。导出范围包括该轮全部用例，不受当前选中项或进度条筛选影响。停止运行后，已收到的日志仍可导出。有最终报告时才会启用 XML 导出。
 
 ## 命令行 Runner
 
