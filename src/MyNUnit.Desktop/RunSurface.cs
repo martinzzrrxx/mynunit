@@ -18,6 +18,21 @@ internal sealed class RunSurface : Control
     public event Action<int>? Activated;
     public event Action<int>? Preview;
     public int Current => current;
+    public RunGroup? OpenRange { get; set; }
+    public int SelectedCell
+    {
+        get
+        {
+            if (progress is null || Count == 0)
+                return -1;
+            var index = progress.SelectedIndex;
+            if (range is not null)
+                return index >= range.Start && index < range.Start + range.Count ? index - range.Start : -1;
+            if (OpenRange is not null)
+                index = OpenRange.Start;
+            return index < 0 ? -1 : (int)(((long)(index + 1) * Count - 1) / progress.DisplayTiles.Count);
+        }
+    }
     private int Count => range?.Count ?? progress?.Groups.Count ?? 0;
     private double Pitch => range is null ? Bounds.Width / Math.Max(1, Count) : Cell;
 
@@ -52,6 +67,7 @@ internal sealed class RunSurface : Control
             first = (int)(viewport.Offset.Y / Cell) * Columns;
             end = Math.Min(end, ((int)((viewport.Offset.Y + viewport.Bounds.Height) / Cell) + 1) * Columns);
         }
+        var selected = SelectedCell;
         for (var i = first; i < end; i++)
         {
             var bounds = CellBounds(i);
@@ -79,10 +95,23 @@ internal sealed class RunSurface : Control
                     }
                 }
             }
-            if (current == i)
-                context.DrawRectangle(null, new Pen(RunTile.ColorFor("Running"), 1.5), rect.Inflate(1), 4, 4);
+            if (selected == i)
+                context.DrawRectangle(null, new Pen(SelectionOutline, 2), rect.Inflate(0.5), 4, 4);
+            else if (current == i)
+                context.DrawRectangle(null, new Pen(RunTile.ColorFor("Running"), 1), rect.Inflate(0.5), 4, 4);
         }
     }
+
+    public static readonly StyledProperty<IBrush> SelectionOutlineProperty =
+        AvaloniaProperty.Register<RunSurface, IBrush>(nameof(SelectionOutline), Brushes.Black);
+
+    public IBrush SelectionOutline
+    {
+        get => GetValue(SelectionOutlineProperty);
+        set => SetValue(SelectionOutlineProperty, value);
+    }
+
+    static RunSurface() => AffectsRender<RunSurface>(SelectionOutlineProperty);
 
     private int Hit(Point point)
     {

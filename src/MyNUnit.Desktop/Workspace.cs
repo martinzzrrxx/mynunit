@@ -41,7 +41,7 @@ internal sealed class Workspace : Bindable
     private bool matchAll;
     private string advancedRule = "";
     private TestNode? selectedNode;
-    private RunTile? selectedRunTile;
+    private TestNode? outsideFilter;
     private string status = "Open a test assembly to discover its tests.";
     private string filterError = "";
     private string consoleText = "";
@@ -214,24 +214,63 @@ internal sealed class Workspace : Bindable
         {
             if (!Set(ref selectedNode, value))
                 return;
-            selectedRunTile = null;
+            SyncProgressSelection();
+            if (outsideFilter is not null && value != outsideFilter)
+                Dispatcher.UIThread.Post(RemoveOutsideFilter);
             RefreshSelectedDetails();
         }
     }
 
-    private XElement? SelectedResult => selectedRunTile is { } tile ? tile.Result :
+    private void SyncProgressSelection() =>
+        Progress.SelectedTile = SelectedNode?.Case is { } test ? Progress.FindCase(test.FullName) : null;
+
+    private XElement? SelectedResult => Progress.SelectedTile is { } tile ? tile.Result :
         SelectedNode?.Case is { } test ? results.GetValueOrDefault(test.FullName) : null;
-    public string SelectedTitle => selectedRunTile?.FullName ?? SelectedNode?.Case?.FullName ?? "";
-    public string SelectedOutcome => selectedRunTile?.Outcome ?? SelectedNode?.Outcome ?? "";
-    public string SelectedDuration => selectedRunTile?.Duration ?? SelectedNode?.Duration ?? "";
+    public string SelectedTitle => Progress.SelectedTile?.FullName ?? SelectedNode?.Case?.FullName ?? "";
+    public string SelectedOutcome => Progress.SelectedTile?.Outcome ?? SelectedNode?.Outcome ?? "";
+    public string SelectedDuration => Progress.SelectedTile?.Duration ?? SelectedNode?.Duration ?? "";
     public bool HasFailure => SelectedResult is { } result && IsFailed(result);
-    public bool HasSelectedTest => selectedRunTile is not null || SelectedNode?.IsTest == true;
+    public bool HasSelectedTest => Progress.SelectedTile is not null || SelectedNode?.IsTest == true;
 
     public void SelectRunTile(RunTile tile)
     {
-        SelectedNode = null;
-        selectedRunTile = tile;
-        RefreshSelectedDetails();
+        if (!visibleTests.TryGetValue(tile.FullName, out var node))
+        {
+            // Reveal an excluded result without changing saved filters or runnable matches.
+            var test = catalog.FirstOrDefault(item => item.FullName == tile.FullName);
+            if (test is not null)
+            {
+                if (outsideFilter is not null)
+                    ExplorerRows.Remove(outsideFilter);
+                node = outsideFilter = new TestNode(test.Name, test) { OutsideFilter = true, Outcome = tile.Outcome };
+                ExplorerRows.Add(node);
+            }
+        }
+        else
+        {
+            var ancestors = new Stack<TestNode>();
+            for (var parent = node.Parent; parent is not null; parent = parent.Parent)
+                if (!parent.IsExpanded)
+                    ancestors.Push(parent);
+            foreach (var parent in ancestors)
+                ToggleGroup(parent);
+        }
+        SelectedNode = node;
+        // A progress click can distinguish cases with identical full names by runner ID.
+        if (Progress.SelectedTile != tile)
+        {
+            Progress.SelectedTile = tile;
+            RefreshSelectedDetails();
+        }
+    }
+
+    private void RemoveOutsideFilter()
+    {
+        if (outsideFilter is not null && SelectedNode != outsideFilter)
+        {
+            ExplorerRows.Remove(outsideFilter);
+            outsideFilter = null;
+        }
     }
 
     private void RefreshSelectedDetails()
@@ -246,8 +285,10 @@ internal sealed class Workspace : Bindable
     {
         get
         {
-            var tile = selectedRunTile;
-            var test = tile is null ? SelectedNode?.Case : catalog.FirstOrDefault(test => test.FullName == tile.FullName);
+            var tile = Progress.SelectedTile;
+            var test = SelectedNode?.Case;
+            if (tile is not null && test?.FullName != tile.FullName)
+                test = catalog.FirstOrDefault(item => item.FullName == tile.FullName);
             var fullName = tile?.FullName ?? test?.FullName;
             if (fullName is null)
                 return "Select a test case to view its categories, outcome and output.";
@@ -362,7 +403,7 @@ internal sealed class Workspace : Bindable
             startedTests.Clear();
             failureCodes.Clear();
             Progress.Clear();
-            selectedRunTile = null;
+            Progress.SelectedTile = null;
             RefreshSelectedDetails();
         }
         loadedAssembly = path;
@@ -593,8 +634,12 @@ internal sealed class Workspace : Bindable
         lastRun?.Dispose();
         var artifacts = new RunArtifacts(loadedAssembly, names.Length);
         lastRun = artifacts;
-        selectedRunTile = null;
+        Progress.SelectedTile = null;
+        if (SelectedNode?.OutsideFilter == true)
+            SelectedNode = null;
+        RemoveOutsideFilter();
         Progress.Start(names);
+        SyncProgressSelection();
         results.Clear();
         testOutput.Clear();
         startedTests.Clear();
@@ -610,10 +655,14 @@ internal sealed class Workspace : Bindable
         {
             if (entry is { Kind: "discovery", Xml: { } discovery })
             {
+                var selected = Progress.SelectedTile;
                 Progress.SetDiscoveredCases(XElement.Parse(discovery).Descendants("test-case"));
-                if (selectedRunTile is { } selected)
+                if (selected is not null || SelectedNode?.Case is not null)
                 {
-                    selectedRunTile = Progress.FindCase(selected.FullName);
+                    if (selected is not null)
+                        Progress.SelectedTile = Progress.FindCase(selected.FullName);
+                    else
+                        SyncProgressSelection();
                     RefreshSelectedDetails();
                 }
             }
@@ -627,14 +676,14 @@ internal sealed class Workspace : Bindable
                         startedTests[started] = id;
                     if (visibleTests.TryGetValue(started, out var row))
                         row.Outcome = "Running";
-                    if (selectedRunTile?.FullName == started || SelectedNode?.Case?.FullName == started)
+                    if (Progress.SelectedTile?.FullName == started || SelectedNode?.Case?.FullName == started)
                         RefreshSelectedDetails();
                 }
                 else if (node.Name == "test-case" && (string?)node.Attribute("fullname") is { } name)
                 {
                     RecordResult(name, node);
                     Notify(nameof(SelectedDetail));
-                    if (SelectedNode?.Case?.FullName == name || selectedRunTile?.FullName == name)
+                    if (SelectedNode?.Case?.FullName == name || Progress.SelectedTile?.FullName == name)
                         UpdateSource();
                 }
                 else if (node.Name == "test-output")
@@ -892,6 +941,7 @@ internal sealed class Workspace : Bindable
         matches = explorer.Matches;
         visibleTests = explorer.Leaves;
         TestTree = explorer.Roots;
+        outsideFilter = null;
         ExplorerRows = explorer.Rows;
         FilterError = explorer.Error;
         Notify(nameof(HasAdvancedRule));
@@ -984,6 +1034,7 @@ internal sealed class TestNode(string name, TestCase? test = null, bool selected
     public int Depth { get; } = (parent?.Depth ?? -1) + 1;
     public Avalonia.Thickness Indent => new(Depth * 16, 0, 0, 0);
     public bool IsTest => Case is not null;
+    public bool OutsideFilter { get; init; }
     public bool IsExpanded { get => isExpanded; set => Set(ref isExpanded, value); }
     public string Outcome
     {

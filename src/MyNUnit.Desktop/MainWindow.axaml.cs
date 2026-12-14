@@ -178,7 +178,7 @@ internal sealed partial class MainWindow : Window
         var row = (e.Source as Control)?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
         if (row is null && !atPointer && Tests.SelectedItem is { } selected)
             row = Tests.ContainerFromItem(selected) as ListBoxItem;
-        if (row?.DataContext is not TestNode node || !workspace.CanRun)
+        if (row?.DataContext is not TestNode node || node.OutsideFilter || !workspace.CanRun)
             return;
 
         Tests.SelectedItem = node;
@@ -206,6 +206,11 @@ internal sealed partial class MainWindow : Window
     {
         var progress = workspace.Progress;
         TestRunProgress.SetSource(progress);
+        progress.SelectionChanged += () =>
+        {
+            TestRunProgress.InvalidateVisual();
+            Heatmap.InvalidateVisual();
+        };
         TestRunProgress.SizeChanged += (_, e) => progress.FitWidth(e.NewSize.Width);
         TestRunProgress.Preview += PreviewGroup;
         TestRunProgress.Activated += OpenGroup;
@@ -219,6 +224,8 @@ internal sealed partial class MainWindow : Window
         HeatmapFlyout.Closed += (_, _) =>
         {
             activeRange = null;
+            TestRunProgress.OpenRange = null;
+            TestRunProgress.InvalidateVisual();
             PreviewGroup(TestRunProgress.Current);
         };
         progress.LayoutChanged += () =>
@@ -226,6 +233,7 @@ internal sealed partial class MainWindow : Window
             if (activeRange is not null)
                 HeatmapFlyout.Hide();
             activeRange = null;
+            TestRunProgress.OpenRange = null;
             TestRunProgress.SetSource(progress);
             PreviewGroup(-1);
         };
@@ -265,6 +273,8 @@ internal sealed partial class MainWindow : Window
             return;
         }
         activeRange = group;
+        TestRunProgress.OpenRange = group;
+        TestRunProgress.InvalidateVisual();
         PreviewGroup(-1);
         RangeTitle.Text = group.Title;
         RangeFailed.IsChecked = false;
@@ -310,6 +320,8 @@ internal sealed partial class MainWindow : Window
         if (activeRange is not null)
             HeatmapFlyout.Hide();
         workspace.SelectRunTile(workspace.Progress.DisplayTiles[index]);
+        if (workspace.SelectedNode is { } node)
+            Tests.ScrollIntoView(node);
         DetailsTabs.SelectedIndex = 0;
     }
 

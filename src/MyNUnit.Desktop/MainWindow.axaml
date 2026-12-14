@@ -60,6 +60,7 @@
                                        VerticalAlignment="Center" HorizontalAlignment="Center"
                                        IsHitTestVisible="False" IsVisible="{Binding Progress.NoFailures}" />
                             <local:RunSurface Grid.Column="1" x:Name="TestRunProgress" Cursor="Hand" Focusable="True"
+                                              SelectionOutline="{DynamicResource PrimaryText}"
                                               AutomationProperties.Name="Test run progress" ToolTip.ShowDelay="200">
                                 <FlyoutBase.AttachedFlyout>
                                     <Flyout Placement="Bottom">
@@ -78,6 +79,7 @@
                                             <Border Background="{DynamicResource ProgressTrackBackground}" Padding="4" CornerRadius="5">
                                                 <ScrollViewer x:Name="HeatmapScroll" MaxHeight="240" HorizontalScrollBarVisibility="Disabled">
                                                     <local:RunSurface x:Name="Heatmap" HorizontalAlignment="Left" Focusable="True"
+                                                                      SelectionOutline="{DynamicResource PrimaryText}"
                                                                       Cursor="Hand" AutomationProperties.Name="Tests in selected range" />
                                                 </ScrollViewer>
                                             </Border>
@@ -182,6 +184,11 @@
                                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                                     <Setter Property="CornerRadius" Value="6" />
                                 </Style>
+                                <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+                                    <Setter Property="Background" Value="{DynamicResource SelectionFill}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource SelectionAccent}" />
+                                    <Setter Property="BorderThickness" Value="3,0,0,0" />
+                                </Style>
                                 <Style Selector="TextBlock.group">
                                     <Setter Property="FontWeight" Value="SemiBold" />
                                 </Style>
@@ -204,7 +211,7 @@
                                                 </Style>
                                             </PathIcon.Styles>
                                         </PathIcon>
-                                        <CheckBox Grid.Column="1" Classes="cell" IsVisible="{Binding IsTest}" IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                        <CheckBox Grid.Column="1" Classes="cell" IsVisible="{Binding IsTest}" IsEnabled="{Binding !OutsideFilter}" IsChecked="{Binding IsChecked, Mode=TwoWay}"
                                                   AutomationProperties.Name="{Binding Name}" />
                                         <CheckBox Grid.Column="1" Classes="cell" IsVisible="{Binding !IsTest}" IsChecked="{Binding CheckState, Mode=OneWay}"
                                                   Click="CheckTestGroup" AutomationProperties.Name="{Binding Name}" />
@@ -214,6 +221,7 @@
                                         <TextBlock Grid.Column="4" Classes="muted" Text="{Binding GroupCount}" IsVisible="{Binding !IsTest}"
                                                    ToolTip.Tip="Failed / total tests in this group under the current filters"
                                                    FontSize="11" VerticalAlignment="Center" Margin="4,0,6,0" />
+                                        <TextBlock Grid.Column="4" Classes="muted" Text="Outside filters" IsVisible="{Binding OutsideFilter}" FontSize="11" />
                                         <TextBlock Grid.Column="4" Classes="muted" Text="{Binding Duration}" FontSize="11"
                                                    FontFamily="Cascadia Code, Consolas, Menlo, monospace"
                                                    IsVisible="{Binding IsTest}" VerticalAlignment="Center" Margin="4,0,6,0"

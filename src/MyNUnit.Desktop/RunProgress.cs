@@ -14,6 +14,22 @@ internal sealed class RunProgress : Bindable
     private int capacity = 1;
     private RunGroup[] groups = [];
     private RunGroup[]? failureGroups;
+    private RunTile? selectedTile;
+    private int selectedFailure = -1;
+    public RunTile? SelectedTile
+    {
+        get => selectedTile;
+        set
+        {
+            if (selectedTile == value)
+                return;
+            selectedTile = value;
+            selectedFailure = value?.Outcome == "Failed" ? failures.IndexOf(value) : -1;
+            SelectionChanged?.Invoke();
+        }
+    }
+    public int SelectedIndex => FailuresOnly ? selectedFailure : SelectedTile?.Index ?? -1;
+    public event Action? SelectionChanged;
     private bool failuresOnly;
     public bool FailuresOnly
     {
@@ -57,6 +73,7 @@ internal sealed class RunProgress : Bindable
 
     private void SetCases(IEnumerable<RunTile> cases)
     {
+        SelectedTile = null;
         tiles.Clear();
         failures.Clear();
         byId.Clear();
@@ -121,10 +138,15 @@ internal sealed class RunProgress : Bindable
             // Append in report order so new failures do not shift an open heatmap.
             failureGroups = null;
             if (tile.Outcome == "Failed")
+            {
+                if (tile == SelectedTile)
+                    selectedFailure = failures.Count;
                 failures.Add(tile);
+            }
             else
             {
                 failures.Remove(tile);
+                selectedFailure = SelectedTile is null ? -1 : failures.IndexOf(SelectedTile);
                 if (FailuresOnly)
                     LayoutChanged?.Invoke();
             }

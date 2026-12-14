@@ -67,6 +67,15 @@ await session.Dispatch<int>(async () =>
             Require(tree.ContainerFromIndex(rows.Count - 1) is not null && tree.GetRealizedContainers().Count() < 100,
                 "Scrolling to the last row did not recycle containers.");
             var test = FindCases(workspace.TestTree).Last();
+            tree.ScrollIntoView(0);
+            await Task.Delay(100);
+            workspace.Progress.Start([test.Case!.FullName]);
+            Dispatcher.UIThread.RunJobs();
+            Tap(window, window.FindControl<RunSurface>("TestRunProgress")!, new Point(5, 5));
+            await Task.Delay(100);
+            Require(tree.ContainerFromItem(test) is ListBoxItem { IsSelected: true } && !test.IsChecked,
+                "Progress selection did not scroll to the last test in the virtualized explorer.");
+            workspace.Progress.Clear();
             test.IsChecked = true;
             var searchStarted = clock.ElapsedMilliseconds;
             workspace.Search = test.Case!.FullName;
@@ -225,14 +234,14 @@ await session.Dispatch<int>(async () =>
         VerifyGroupResult(root, "Passed", "SuccessText");
         Require(root.IsExpanded && root.Children.Any(child => !child.IsTest) &&
             root.Children.All(child => !child.IsExpanded), "Only the first tree level should expand by default.");
-        ClickGroup(root);
+        ClickTreeRow(root);
         Require(!root.IsExpanded, "Clicking an expanded group did not collapse it.");
-        ClickGroup(root, 20);
+        ClickTreeRow(root, 20);
         Require(root.IsExpanded, "Clicking a collapsed group did not expand it.");
         for (var branch = root; !branch.Children.Contains(selected);)
         {
             branch = branch.Children.Single(child => FindCases([child]).Contains(selected));
-            ClickGroup(branch);
+            ClickTreeRow(branch);
             Require(branch.IsExpanded, "Clicking a nested group did not expand it.");
         }
         ToggleCheck(root);
@@ -252,7 +261,13 @@ await session.Dispatch<int>(async () =>
             passedTile.Summary.Contains(selected.Duration, StringComparison.Ordinal) && selected.Duration.Length > 0 &&
             workspace.Progress.Groups.Count == 1 && progressStrip.Bounds.Width > 300,
             "The selected run did not report progress and duration.");
-        workspace.SelectedNode = selected;
+        workspace.ToggleGroup(root);
+        Tap(window, progressStrip, new Point(5, 5));
+        window.MouseMove(new Point(1, 1));
+        Dispatcher.UIThread.RunJobs();
+        Require(root.IsExpanded && tree.ContainerFromItem(selected) is ListBoxItem { IsSelected: true } &&
+            progressStrip.Current == -1 && progressStrip.SelectedCell == 0 && selected.IsChecked,
+            "Progress selection did not persist or expand the tree to the checked case.");
         Require(workspace.SelectedDetail.Contains(selected.Duration, StringComparison.Ordinal),
             "The test details did not show the same duration as the tree.");
         Require(markers.All(marker => workspace.ConsoleText.Contains(marker, StringComparison.Ordinal)),
@@ -286,6 +301,19 @@ await session.Dispatch<int>(async () =>
         Require(workspace.Progress.Passed == 2 && workspace.Progress.Failed == 0, "Wrong pass and failure counts.");
         Require(sawPartialProgress && workspace.Progress is { Total: 2, Completed: 2 } &&
             cases.All(test => test.Duration.Length > 0), "Batch progress did not update as each case finished.");
+        foreach (var leaf in cases)
+        {
+            ClickTreeRow(leaf);
+            Require(progressStrip.SelectedCell >= 0 &&
+                workspace.Progress.DisplayTiles[progressStrip.SelectedCell].FullName == leaf.Case!.FullName,
+                "Clicking a test did not move the progress selection to its tile.");
+        }
+        workspace.Progress.FailuresOnly = true;
+        Require(progressStrip.SelectedCell == -1, "A passed test was highlighted in failures-only mode.");
+        workspace.Progress.FailuresOnly = false;
+        Require(progressStrip.SelectedCell >= 0, "Returning to all tests lost the selection.");
+        ClickTreeRow(root);
+        Require(progressStrip.SelectedCell == -1, "Selecting a group left a stale test highlight.");
 
         workspace.AdvancedRule = "";
         workspace.Search = failing;
@@ -353,6 +381,8 @@ await session.Dispatch<int>(async () =>
         details.SelectedIndex = 1;
         Dispatcher.UIThread.RunJobs();
         Tap(window, progressStrip, new Point(5, 5));
+        Require(workspace.SelectedNode is { OutsideFilter: true } && tree.SelectedItem == workspace.SelectedNode &&
+            workspace.Search == "NoSuchVisibleCase" && !workspace.CanRun, "Revealing a filtered test changed the run scope.");
         Require(details.SelectedIndex == 0 && workspace.SelectedDetail.Contains(message, StringComparison.Ordinal) &&
             workspace.Source.Lines.Any(line => line.IsTarget), "Clicking a filtered-out case's tile did not open its failure.");
 
@@ -454,9 +484,9 @@ await session.Dispatch<int>(async () =>
             Dispatcher.UIThread.RunJobs();
         }
 
-        void ClickGroup(TestNode group, double offset = 3)
+        void ClickTreeRow(TestNode node, double offset = 3)
         {
-            var point = TreeLabelPoint(group, offset);
+            var point = TreeLabelPoint(node, offset);
             window.MouseDown(point, MouseButton.Left);
             window.MouseUp(point, MouseButton.Left);
             Dispatcher.UIThread.RunJobs();
@@ -721,6 +751,7 @@ static void VerifyHeatmap(Window window, Workspace workspace)
     Tap(window, map, new Point(30, 10));
     Require(workspace.SelectedTitle == "Test.2" && workspace.SelectedDuration == "42 ms",
         "The heatmap did not select the clicked test.");
+    Require(strip.SelectedCell == 0 && map.SelectedCell == 1, "Heatmap selection did not persist on the overview.");
     Tap(window, strip, new Point(5, 5));
     var scroll = window.FindControl<ScrollViewer>("HeatmapScroll")!;
     scroll.ScrollToEnd();
@@ -751,6 +782,7 @@ static void VerifyHeatmap(Window window, Workspace workspace)
     Require(progress.Groups.Count == 2 && progress.Completed == 3, "Live failure filter counted a duplicate or passed result.");
     Tap(window, strip, new Point(strip.Bounds.Width - 5, 5));
     Require(workspace.SelectedTitle == "Test.7", "Filtered tile opened the wrong test.");
+    Require(strip.SelectedCell == 1, "The failure-only selection used the unfiltered index.");
     progress.TestFinished("Test.7", XElement.Parse("<test-case result='Passed'/>"), "30 ms");
     progress.TestFinished("Test.2", XElement.Parse("<test-case result='Passed'/>"), "42 ms");
     Require(progress.NoFailures && progress.Groups.Count == 0, "Corrected results left stale failures.");
