@@ -217,6 +217,7 @@ await session.Dispatch<int>(async () =>
             "Choosing Dark did not apply and save the theme.");
         var darkBackground = ((ISolidColorBrush)window.Background!).Color;
         var darkSource = ((ISolidColorBrush)sourcePreview.Background!).Color;
+        VerifyCompactControls();
 
         picker.SelectedItem = "Light";
         Dispatcher.UIThread.RunJobs();
@@ -224,6 +225,23 @@ await session.Dispatch<int>(async () =>
             window.Background is ISolidColorBrush lightBackground && lightBackground.Color.G > darkBackground.G &&
             sourcePreview.Background is ISolidColorBrush lightSource && lightSource.Color.G > darkSource.G,
             "Choosing Light did not update and save the window and source preview colors.");
+        VerifyCompactControls();
+    }
+
+    void VerifyCompactControls()
+    {
+        window.UpdateLayout();
+        var run = window.FindControl<Button>("RunOrStopButton")!;
+        var search = window.FindControl<CategoryPanel>("CategoriesPanel")!.FindControl<TextBox>("CategorySearchBox")!;
+        var recent = window.FindControl<ComboBox>("RecentAssemblyPicker")!;
+        var icon = run.GetVisualDescendants().OfType<PathIcon>().Single(i => i.IsVisible);
+        var presenter = run.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ContentPresenter>()
+            .First(p => p.Name == "PART_ContentPresenter");
+        Require(run.Bounds.Height <= 26 && run.CornerRadius.TopLeft <= 3 &&
+            search.Bounds.Height <= 24 && recent.Bounds.Height <= 24, "Toolbar and inputs lost compact sizing.");
+        Require(!run.IsEnabled && presenter.Background is ISolidColorBrush { Color.A: 0 } &&
+            window.TryFindResource("DisabledText", window.ActualThemeVariant, out var disabled) &&
+            Equals(icon.Foreground, disabled), "Disabled run button lost its themed icon or transparent background.");
     }
 
     async Task VerifySuite(string path, string passing, string failing, string message, string[] markers, bool expectCode)
@@ -767,6 +785,13 @@ await session.Dispatch<int>(async () =>
         workspace.SavePreset();
         workspace.PresetName = "With exceptions";
         workspace.AdvancedRule = "cat == Network || cat == Quarantined";
+        Dispatcher.UIThread.RunJobs();
+        var lockedInclude = panel.GetVisualDescendants().OfType<Button>()
+            .Single(b => b.DataContext is CategoryChoice { Name: "Network" } && b.Classes.Contains("included"));
+        Require(!lockedInclude.IsEffectivelyEnabled &&
+            window.TryFindResource("SuccessText", window.ActualThemeVariant, out var includedBrush) &&
+            Equals(lockedInclude.GetVisualDescendants().OfType<PathIcon>().Single().Foreground, includedBrush),
+            "A disabled category should retain its inclusion color.");
         workspace.SavePreset();
         workspace.Source.BuildRoot = "build-root";
         workspace.Source.LocalRoot = Path.GetDirectoryName(lastPath)!;
@@ -905,6 +930,8 @@ await session.Dispatch<int>(async () =>
         {
             var splitter = window.FindControl<GridSplitter>(name)!;
             var point = splitter.TranslatePoint(new Point(splitter.Bounds.Width / 2, splitter.Bounds.Height / 2), window)!.Value;
+            // Start just outside the visible gap to exercise the extended drag target.
+            point += offset.X == 0 ? new Vector(0, 3) : new Vector(3, 0);
             window.MouseMove(point);
             window.MouseDown(point, MouseButton.Left);
             window.MouseMove(point + offset, RawInputModifiers.LeftMouseButton);

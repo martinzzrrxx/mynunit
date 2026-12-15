@@ -29,21 +29,21 @@
             </Setter>
         </Style>
         <Style Selector="ListBox.log ListBoxItem">
-            <Setter Property="Padding" Value="10,1" />
+            <Setter Property="Padding" Value="5,1" />
             <Setter Property="MinHeight" Value="18" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="CornerRadius" Value="0" />
         </Style>
     </Window.Styles>
     <Grid RowDefinitions="Auto,Auto,*,Auto">
-        <Border Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,0,0,1" Padding="12,8">
+        <Border Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,0,0,1" Padding="8,5">
             <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
                 <Border Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="1"
-                        CornerRadius="6" Height="30" Padding="8,0,2,0" VerticalAlignment="Center">
+                        CornerRadius="{DynamicResource ControlCornerRadius}" Height="26" Padding="6,0,1,0" VerticalAlignment="Center">
                     <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="4">
                         <PathIcon Width="13" Height="13" Foreground="{DynamicResource MutedText}" VerticalAlignment="Center"
                                   Data="M2 3 V0 H0 V6 H6 V4 H3.6 A6 6 0 1 1 2.2 9 H0.2 A8 8 0 1 0 2 3 Z M7 4 H8.5 V8 L12 10 11 11.5 7 9 Z" />
-                        <ComboBox x:Name="RecentAssemblyPicker" Grid.Column="1" Width="86" MinHeight="28" Height="28"
+                        <ComboBox x:Name="RecentAssemblyPicker" Grid.Column="1" Width="80" MinHeight="24" Height="24"
                                   PlaceholderText="Recent" Background="Transparent" BorderThickness="0" Padding="4,0,6,0"
                                   VerticalAlignment="Center" ItemsSource="{Binding RecentAssemblies}"
                                   IsEnabled="{Binding CanEdit}" SelectionChanged="OpenRecent">
@@ -67,7 +67,7 @@
                 <Grid Grid.Column="3" ColumnDefinitions="*,Auto" ColumnSpacing="8"
                       IsVisible="{Binding Progress.IsVisible}" VerticalAlignment="Center" Margin="2,0,4,0">
                     <Border Background="{DynamicResource ProgressTrackBackground}" BorderBrush="{DynamicResource PanelDivider}"
-                            BorderThickness="1" CornerRadius="6" Padding="3,2" Height="26">
+                            BorderThickness="1" CornerRadius="{DynamicResource ControlCornerRadius}" Padding="3,2" Height="26">
                         <Border.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Show failed tests only" ToggleType="CheckBox"
@@ -95,11 +95,11 @@
                                             </Grid>
                                             <StackPanel Orientation="Horizontal" Spacing="10">
                                                 <TextBlock x:Name="RangePassed" Foreground="{DynamicResource SuccessText}" VerticalAlignment="Center" />
-                                                <ToggleButton x:Name="RangeFailed" Padding="6,2" MinHeight="24" CornerRadius="4"
+                                                <ToggleButton x:Name="RangeFailed" Padding="6,2" MinHeight="24" CornerRadius="{DynamicResource ControlCornerRadius}"
                                                               ToolTip.Tip="Highlight failed tests" Click="HighlightFailures" />
                                                 <TextBlock x:Name="RangeSkipped" Classes="muted" VerticalAlignment="Center" />
                                             </StackPanel>
-                                            <Border Background="{DynamicResource ProgressTrackBackground}" Padding="4" CornerRadius="5">
+                                            <Border Background="{DynamicResource ProgressTrackBackground}" Padding="4" CornerRadius="{DynamicResource ControlCornerRadius}">
                                                 <ScrollViewer x:Name="HeatmapScroll" MaxHeight="240" HorizontalScrollBarVisibility="Disabled">
                                                     <local:RunSurface x:Name="Heatmap" HorizontalAlignment="Left" Focusable="True"
                                                                       SelectionOutline="{DynamicResource PrimaryText}"
@@ -173,33 +173,33 @@
             </Grid>
         </Border>
 
-        <Grid x:Name="WorkspacePanels" Grid.Row="2" Margin="8" Background="{DynamicResource WorkspaceBackground}">
+        <Grid x:Name="WorkspacePanels" Grid.Row="2" Margin="6" Background="{DynamicResource WorkspaceBackground}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="32*" MinWidth="345" />
-                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="4" />
                 <ColumnDefinition Width="68*" MinWidth="340" />
             </Grid.ColumnDefinitions>
 
             <Grid x:Name="ExplorerPanels">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="3*" MinHeight="135" />
-                    <RowDefinition Height="8" />
+                    <RowDefinition Height="4" />
                     <RowDefinition Height="2*" MinHeight="196" />
                 </Grid.RowDefinitions>
 
-                <Border Classes="island" Padding="12,10">
-                    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="8">
+                <Border Classes="island" Padding="5,4">
+                    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="3">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                             <TextBlock Classes="section" Text="Test explorer" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Counts}" FontSize="11" VerticalAlignment="Center" />
                         </Grid>
                         <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="6" IsEnabled="{Binding CanEdit}">
-                            <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Search tests" Padding="28,4,8,4" />
+                            <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Search tests" Padding="25,2,6,2" />
                             <PathIcon Data="M6 0 A6 6 0 1 0 9.6 10.8 L14 15.2 15.2 14 10.8 9.6 A6 6 0 0 0 6 0 Z M6 1.5 A4.5 4.5 0 1 1 5.99 1.5 Z"
-                                      Width="12" Height="12" Margin="9,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                      Width="12" Height="12" Margin="7,0" HorizontalAlignment="Left" VerticalAlignment="Center"
                                       IsHitTestVisible="False" Foreground="{DynamicResource MutedText}" />
                             <Button Grid.Column="1" Classes="toolbar" Classes.active="{Binding HasAdvancedRule}"
-                                    Width="32" Height="30" Padding="0" HorizontalContentAlignment="Center"
+                                    Width="26" Height="24" Padding="0" HorizontalContentAlignment="Center"
                                     ToolTip.Tip="Filter tests by category" Click="OpenCategoryRule"
                                     AutomationProperties.Name="Filter tests by category">
                                 <PathIcon Width="13" Height="13" Data="M0 0 H16 V2 L10 9 V15 L6 13 V9 L0 2 Z M2 1.5 L7.5 8 V12 L8.5 12.5 V8 L14 1.5 Z" />
@@ -212,11 +212,11 @@
                                  SelectedItem="{Binding SelectedNode, Mode=TwoWay}">
                             <ListBox.Styles>
                                 <Style Selector="ListBoxItem">
-                                    <Setter Property="Height" Value="30" />
+                                    <Setter Property="Height" Value="24" />
                                     <Setter Property="MinHeight" Value="0" />
-                                    <Setter Property="Padding" Value="4,0" />
+                                    <Setter Property="Padding" Value="2,0" />
                                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                    <Setter Property="CornerRadius" Value="6" />
+                                    <Setter Property="CornerRadius" Value="2" />
                                 </Style>
                                 <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
                                     <Setter Property="Background" Value="{DynamicResource SelectionFill}" />
@@ -276,7 +276,7 @@
 
             <Border Grid.Column="2" Classes="island">
                 <Grid>
-                    <Border Height="1" VerticalAlignment="Top" Margin="0,38,0,0"
+                    <Border Height="1" VerticalAlignment="Top" Margin="0,30,0,0"
                             Background="{DynamicResource PanelDivider}" IsHitTestVisible="False" />
                     <TabControl SizeChanged="DetailsResized" x:Name="DetailsTabs" Padding="0"
                                 HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
@@ -285,12 +285,12 @@
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" MinHeight="84" />
-                                    <RowDefinition Height="8" />
+                                    <RowDefinition Height="4" />
                                     <RowDefinition Height="*" MinHeight="116" />
                                 </Grid.RowDefinitions>
-                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="14,12,14,6" IsVisible="{Binding HasSelectedTest}">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="6,4,6,2" IsVisible="{Binding HasSelectedTest}">
                                     <local:OutcomeIcon Outcome="{Binding SelectedOutcome}" VerticalAlignment="Center" />
-                                    <SelectableTextBlock Grid.Column="1" Classes="section" FontSize="13.5" x:Name="TestTitle" Text="{Binding SelectedTitle}"
+                                    <SelectableTextBlock Grid.Column="1" Classes="section" FontSize="12.5" x:Name="TestTitle" Text="{Binding SelectedTitle}"
                                                TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding SelectedTitle}" />
                                     <Border Grid.Column="2" Classes="durationPill" VerticalAlignment="Center"
                                             IsVisible="{Binding SelectedDuration, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
@@ -298,16 +298,16 @@
                                                    FontFamily="Cascadia Code, Consolas, Menlo, monospace" />
                                     </Border>
                                 </Grid>
-                                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" Margin="14,4,14,8">
-                                    <StackPanel Spacing="10">
+                                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" Margin="6,2,6,3">
+                                    <StackPanel Spacing="6">
                                         <Border Background="{DynamicResource ErrorSurface}" BorderBrush="{DynamicResource ErrorBorder}"
-                                                BorderThickness="1" CornerRadius="7" ClipToBounds="True" IsVisible="{Binding HasFailure}">
+                                                BorderThickness="1" CornerRadius="{DynamicResource ControlCornerRadius}" ClipToBounds="True" IsVisible="{Binding HasFailure}">
                                             <Grid ColumnDefinitions="3,*">
                                                 <Border Background="{DynamicResource ErrorAccent}" />
                                                 <TextBox x:Name="FailureDetails" Grid.Column="1" Text="{Binding SelectedDetail, Mode=OneWay}" IsReadOnly="True"
                                                          TextWrapping="Wrap" FontFamily="Cascadia Code, Consolas, Menlo, monospace" FontSize="12"
                                                          AcceptsReturn="True" Foreground="{DynamicResource ErrorText}"
-                                                         Background="Transparent" BorderThickness="0" Padding="12,9" MinHeight="0" />
+                                                         Background="Transparent" BorderThickness="0" Padding="6,4" MinHeight="0" />
                                             </Grid>
                                         </Border>
                                         <SelectableTextBlock Text="{Binding SelectedDetail}" IsVisible="{Binding !HasFailure}"
@@ -321,16 +321,16 @@
                                 <GridSplitter x:Name="DetailSplitter" Grid.Row="2" Classes="hsplit" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" />
 
                                 <Grid Grid.Row="3" RowDefinitions="Auto,*">
-                                    <Grid x:Name="SourceToolbar" Height="36" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6"
+                                    <Grid x:Name="SourceToolbar" Height="30" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6"
                                           Background="{DynamicResource PanelHeaderBackground}">
                                         <Border Grid.ColumnSpan="3" BorderBrush="{DynamicResource PanelDivider}"
                                                 BorderThickness="0,1,0,1" IsHitTestVisible="False" />
-                                        <DockPanel Margin="6,0,0,0">
+                                        <DockPanel Margin="2,0,0,0">
                                             <Button x:Name="StackPicker" DockPanel.Dock="Left" Classes="flat" VerticalAlignment="Center"
                                                     IsVisible="{Binding Source.HasFrames}" AutomationProperties.Name="Stack trace"
                                                     ToolTip.Tip="{Binding Source.SelectedFrame.Method, StringFormat='Stack trace — {0}'}">
                                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
-                                                    <Border Background="{DynamicResource PrimaryButtonBackground}" CornerRadius="4"
+                                                    <Border Background="{DynamicResource PrimaryButtonBackground}" CornerRadius="{DynamicResource ControlCornerRadius}"
                                                             IsVisible="{Binding Source.IsCSharp}" Padding="6,2">
                                                         <TextBlock Text="C#" Foreground="White" FontWeight="SemiBold" FontSize="10.5" />
                                                     </Border>
@@ -349,9 +349,9 @@
                                                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                                                 <ListBox.Styles>
                                                                     <Style Selector="ListBoxItem">
-                                                                        <Setter Property="Padding" Value="8,4" />
-                                                                        <Setter Property="MinHeight" Value="26" />
-                                                                        <Setter Property="CornerRadius" Value="6" />
+                                                                        <Setter Property="Padding" Value="6,2" />
+                                                                        <Setter Property="MinHeight" Value="23" />
+                                                                        <Setter Property="CornerRadius" Value="2" />
                                                                         <Setter Property="Margin" Value="0,1" />
                                                                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                                                                     </Style>
@@ -385,7 +385,7 @@
                                         </DockPanel>
                                         <Button Grid.Column="1" Classes="subtle" Content="Open source ↗" IsEnabled="{Binding Source.CanOpen}"
                                                 VerticalAlignment="Center" Click="OpenSource" />
-                                        <Button Grid.Column="2" Classes="subtle" Content="Path mapping…" Margin="0,0,10,0" VerticalAlignment="Center">
+                                        <Button Grid.Column="2" Classes="subtle" Content="Path mapping…" Margin="0,0,5,0" VerticalAlignment="Center">
                                             <Button.Flyout>
                                                 <Flyout Placement="Top">
                                                     <StackPanel Width="310" Spacing="6">
@@ -399,12 +399,12 @@
                                     </Grid>
                                     <Border x:Name="SourceViewport" Grid.Row="1" Background="{DynamicResource SourceBackground}">
                                         <ScrollViewer HorizontalScrollBarVisibility="Auto">
-                                            <Grid Margin="0,4">
+                                            <Grid Margin="0,2">
                                                 <ItemsControl ItemsSource="{Binding Source.Lines}">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate x:DataType="local:SourceLine">
                                                             <Border Classes.sourceTarget="{Binding IsTarget}" BorderThickness="3,0,0,0" BorderBrush="Transparent"
-                                                                    Height="20" Padding="6,0" AttachedToVisualTree="SourceLineAttached">
+                                                                    Height="20" Padding="3,0" AttachedToVisualTree="SourceLineAttached">
                                                                 <Border.Styles>
                                                                     <Style Selector="Border.sourceTarget">
                                                                         <Setter Property="Background" Value="{DynamicResource SourceHighlight}" />
@@ -416,14 +416,14 @@
                                                                              Opacity="{Binding MarkerOpacity}" Margin="2,0,6,0" VerticalAlignment="Center" />
                                                                     <SelectableTextBlock Text="{Binding Number}" Width="34" TextAlignment="Right"
                                                                                Classes="muted" FontFamily="Cascadia Code, Consolas, Menlo, monospace"
-                                                                               FontSize="12" Margin="0,0,10,0" VerticalAlignment="Center" />
-                                                                    <Border Width="1" Background="{DynamicResource GutterDivider}" Margin="0,0,12,0" />
+                                                                               FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                                                    <Border Width="1" Background="{DynamicResource GutterDivider}" Margin="0,0,7,0" />
                                                                 </StackPanel>
                                                             </Border>
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
-                                                <local:CodePreview x:Name="SourceCode" Lines="{Binding Source.Lines}" Margin="80,0,10,0"
+                                                <local:CodePreview x:Name="SourceCode" Lines="{Binding Source.Lines}" Margin="68,0,5,0"
                                                                    FontFamily="Cascadia Code, Consolas, Menlo, monospace"
                                                                    FontSize="12" LineHeight="20" TextWrapping="NoWrap" />
                                             </Grid>
@@ -439,7 +439,7 @@
                     </TabControl>
 
                     <Viewbox HorizontalAlignment="Right" VerticalAlignment="Top" StretchDirection="DownOnly"
-                             Margin="190,7,12,0" IsVisible="{Binding Progress.IsVisible}">
+                             Margin="174,5,5,0" IsVisible="{Binding Progress.IsVisible}">
                         <StackPanel x:Name="RunTotals" Orientation="Horizontal" Spacing="6">
                             <StackPanel.Styles>
                                 <Style Selector="StackPanel.compact SelectableTextBlock.outcomeLabel">
@@ -484,9 +484,9 @@
         </Grid>
 
         <Grid Grid.Row="2" Background="#33000000" IsVisible="{Binding IsDiscovering}">
-            <Border HorizontalAlignment="Center" VerticalAlignment="Center" Width="320" Padding="18,15"
+            <Border HorizontalAlignment="Center" VerticalAlignment="Center" Width="320" Padding="14,10"
                     Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelDivider}"
-                    BorderThickness="1" CornerRadius="6">
+                    BorderThickness="1" CornerRadius="{DynamicResource ControlCornerRadius}">
                 <StackPanel Spacing="8">
                     <TextBlock Text="Loading tests…" FontWeight="SemiBold" />
                     <TextBlock Classes="muted" Text="{Binding AssemblyFileName}" TextTrimming="CharacterEllipsis"
@@ -497,7 +497,7 @@
             </Border>
         </Grid>
 
-        <Border Grid.Row="3" Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,1,0,0" Padding="12,5">
+        <Border Grid.Row="3" Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,1,0,0" Padding="8,3">
             <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10">
                 <Ellipse Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Center" Fill="{DynamicResource SuccessText}" IsVisible="{Binding CanEdit}" />
                 <Ellipse Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Center" Fill="{DynamicResource ActiveText}" IsVisible="{Binding IsBusy}" />
@@ -513,8 +513,8 @@
                 <Border Grid.Column="4" Width="1" Height="12" Background="{DynamicResource PanelDivider}" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <TextBlock Classes="muted" Text="Theme" FontSize="11" VerticalAlignment="Center" />
-                    <ComboBox x:Name="ColorThemePicker" Width="88" Height="24" MinHeight="24" Padding="8,0,6,0"
-                              CornerRadius="5" Background="{DynamicResource PanelBackground}"
+                    <ComboBox x:Name="ColorThemePicker" Width="84" Height="22" MinHeight="22" Padding="8,0,6,0"
+                              CornerRadius="{DynamicResource ControlCornerRadius}" Background="{DynamicResource PanelBackground}"
                               BorderBrush="{DynamicResource PanelDivider}" BorderThickness="1"
                               ItemsSource="{Binding ColorThemes}" SelectedItem="{Binding ColorTheme, Mode=TwoWay}"
                               AutomationProperties.Name="Color theme" ToolTip.Tip="Choose System, Light, or Dark appearance" />

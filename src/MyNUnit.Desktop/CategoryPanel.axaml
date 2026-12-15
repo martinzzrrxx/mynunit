@@ -8,7 +8,7 @@
             <Setter Property="BorderThickness" Value="0,0,0,2" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="CornerRadius" Value="0" />
-            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="Padding" Value="7,1" />
         </Style>
         <Style Selector="Button.tab.current">
             <Setter Property="Foreground" Value="{DynamicResource ActiveText}" />
@@ -18,7 +18,7 @@
         <Style Selector="ListBoxItem">
             <Setter Property="Padding" Value="0" />
             <Setter Property="Margin" Value="0" />
-            <Setter Property="MinHeight" Value="25" />
+            <Setter Property="MinHeight" Value="23" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         </Style>
         <Style Selector="Border.included">
@@ -40,11 +40,11 @@
         <Style Selector="Button.mode">
             <Setter Property="HorizontalAlignment" Value="Center" />
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Width" Value="22" />
+            <Setter Property="Width" Value="20" />
             <Setter Property="Height" Value="18" />
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="CornerRadius" Value="2" />
             <Setter Property="Background" Value="{DynamicResource PanelBackground}" />
             <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
             <Setter Property="BorderBrush" Value="{DynamicResource MutedText}" />
@@ -59,16 +59,27 @@
         <Style Selector="Button.mode.excluded">
             <Setter Property="Background" Value="#DC3545" />
         </Style>
+        <Style Selector="Button.mode.included:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource SuccessText}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SuccessText}" />
+        </Style>
+        <Style Selector="Button.mode.excluded:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource ErrorText}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
+        </Style>
+        <Style Selector="Button.star.pinned:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="#D99706" />
+        </Style>
         <Style Selector="ListBox.rule Button.mode">
             <Setter Property="IsEnabled" Value="False" />
         </Style>
     </UserControl.Styles>
-    <Border Classes="island" Padding="9,6" IsEnabled="{Binding CanEdit}">
-        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" RowSpacing="3">
+    <Border Classes="island" Padding="5,4" IsEnabled="{Binding CanEdit}">
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" RowSpacing="2">
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <TextBlock Classes="section" Text="Categories" />
-                    <Border Background="{DynamicResource SubtleSurface}" CornerRadius="5" Padding="5,0">
+                    <Border Background="{DynamicResource SubtleSurface}" CornerRadius="2" Padding="5,0">
                         <TextBlock Classes="muted" Text="{Binding Categories.Count}" VerticalAlignment="Center" />
                     </Border>
                 </StackPanel>
@@ -123,7 +134,7 @@
             </Grid>
             <TextBox Grid.Row="1" x:Name="CategorySearchBox" PlaceholderText="Search categories…"
                      Text="{Binding CategorySearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                     ToolTip.Tip="Search categories (Ctrl+Shift+F)" KeyDown="SearchKeyDown" Padding="5,2" Height="27" MinHeight="0">
+                     ToolTip.Tip="Search categories (Ctrl+Shift+F)" KeyDown="SearchKeyDown" Padding="5,2" Height="24" MinHeight="0">
                 <TextBox.InnerLeftContent>
                     <Path Margin="8,0,0,0" VerticalAlignment="Center" Stroke="{DynamicResource MutedText}" StrokeThickness="1.4"
                           Data="M11 6 A5 5 0 1 1 1 6 A5 5 0 1 1 11 6 M10 10 L14 14" />
@@ -139,7 +150,7 @@
                     <Button Classes="flat tab" Classes.current="{Binding ExcludedCategories}" Click="ShowExcluded" Content="{Binding ExcludedCount, StringFormat='Excluded  {0}'}" />
                 </StackPanel>
             </Border>
-            <Border Grid.Row="3" Background="{DynamicResource SubtleSurface}" CornerRadius="4" Padding="7,0,12,0">
+            <Border Grid.Row="3" Background="{DynamicResource SubtleSurface}" CornerRadius="2" Padding="7,0,12,0">
                 <Grid ColumnDefinitions="*,56,35,35">
                     <TextBlock Text="Category" FontWeight="SemiBold" VerticalAlignment="Center" />
                     <Button Grid.Column="1" Classes="flat" MinHeight="21" Padding="2,0" Content="{Binding TestsHeading}" Click="SortTests"
@@ -155,9 +166,9 @@
                      ItemsSource="{Binding VisibleCategories}">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="local:CategoryChoice">
-                        <Border Classes.included="{Binding Included}" Classes.excluded="{Binding Excluded}" CornerRadius="3"
+                        <Border Classes.included="{Binding Included}" Classes.excluded="{Binding Excluded}" CornerRadius="2"
                                 BorderBrush="{DynamicResource RowDivider}" BorderThickness="0,0,0,1" ContextRequested="OpenMenu">
-                            <Grid ColumnDefinitions="25,*,56,35,35" Height="24">
+                            <Grid ColumnDefinitions="25,*,56,35,35" Height="22">
                                 <Button Classes="flat star" Classes.pinned="{Binding Favorite}" Click="Favorite" ToolTip.Tip="Toggle favorite"
                                         AutomationProperties.Name="{Binding Name, StringFormat='Favorite {0}'}" />
                                 <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"

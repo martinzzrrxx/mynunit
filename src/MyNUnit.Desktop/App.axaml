@@ -3,8 +3,8 @@
              x:Class="MyNUnit.Desktop.App">
     <Application.Resources>
         <ResourceDictionary>
-            <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
-            <CornerRadius x:Key="OverlayCornerRadius">8</CornerRadius>
+            <CornerRadius x:Key="ControlCornerRadius">3</CornerRadius>
+            <CornerRadius x:Key="OverlayCornerRadius">4</CornerRadius>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="WorkspaceBackground" Color="#EFF2F7" />
@@ -23,6 +23,20 @@
 
                     <SolidColorBrush x:Key="PrimaryText" Color="#0F172A" />
                     <SolidColorBrush x:Key="MutedText" Color="#64748B" />
+                    <SolidColorBrush x:Key="DisabledText" Color="#71839B" />
+                    <SolidColorBrush x:Key="DisabledEdge" Color="#D6DFEC" />
+                    <StaticResource x:Key="ComboBoxForegroundDisabled" ResourceKey="DisabledText" />
+                    <StaticResource x:Key="ComboBoxDropDownGlyphForegroundDisabled" ResourceKey="DisabledText" />
+                    <StaticResource x:Key="TextControlForegroundDisabled" ResourceKey="DisabledText" />
+                    <StaticResource x:Key="TextControlPlaceholderForegroundDisabled" ResourceKey="DisabledText" />
+                    <StaticResource x:Key="ToggleButtonForegroundDisabled" ResourceKey="DisabledText" />
+                    <StaticResource x:Key="CheckBoxCheckBackgroundStrokeUncheckedDisabled" ResourceKey="DisabledText" />
+                    <StaticResource x:Key="ComboBoxBorderBrushDisabled" ResourceKey="DisabledEdge" />
+                    <StaticResource x:Key="TextControlBorderBrushDisabled" ResourceKey="DisabledEdge" />
+                    <StaticResource x:Key="ToggleButtonBorderBrushDisabled" ResourceKey="DisabledEdge" />
+                    <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="InputBackground" />
+                    <StaticResource x:Key="TextControlBackgroundDisabled" ResourceKey="InputBackground" />
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundDisabled" Color="Transparent" />
                     <SolidColorBrush x:Key="ActiveText" Color="#2563EB" />
                     <SolidColorBrush x:Key="CategoryMatch" Color="#BFDBFE" />
                     <SolidColorBrush x:Key="ActiveBorder" Color="#93C5FD" />
@@ -100,6 +114,20 @@
 
                     <SolidColorBrush x:Key="PrimaryText" Color="#E6EDF7" />
                     <SolidColorBrush x:Key="MutedText" Color="#8B9BB4" />
+                    <SolidColorBrush x:Key="DisabledText" Color="#8294AE" />
+                    <SolidColorBrush x:Key="DisabledEdge" Color="#344259" />
+                    <StaticResource x:Key="ComboBoxForegroundDisabled" ResourceKey="DisabledText" />
+                    <StaticResource x:Key="ComboBoxDropDownGlyphForegroundDisabled" ResourceKey="DisabledText" />
+                    <StaticResource x:Key="TextControlForegroundDisabled" ResourceKey="DisabledText" />
+                    <StaticResource x:Key="TextControlPlaceholderForegroundDisabled" ResourceKey="DisabledText" />
+                    <StaticResource x:Key="ToggleButtonForegroundDisabled" ResourceKey="DisabledText" />
+                    <StaticResource x:Key="CheckBoxCheckBackgroundStrokeUncheckedDisabled" ResourceKey="DisabledText" />
+                    <StaticResource x:Key="ComboBoxBorderBrushDisabled" ResourceKey="DisabledEdge" />
+                    <StaticResource x:Key="TextControlBorderBrushDisabled" ResourceKey="DisabledEdge" />
+                    <StaticResource x:Key="ToggleButtonBorderBrushDisabled" ResourceKey="DisabledEdge" />
+                    <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="InputBackground" />
+                    <StaticResource x:Key="TextControlBackgroundDisabled" ResourceKey="InputBackground" />
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundDisabled" Color="Transparent" />
                     <SolidColorBrush x:Key="ActiveText" Color="#60A5FA" />
                     <SolidColorBrush x:Key="CategoryMatch" Color="#254D7A" />
                     <SolidColorBrush x:Key="ActiveBorder" Color="#3B82F6" />
@@ -170,14 +198,14 @@
             <Setter Property="Background" Value="{DynamicResource PanelBackground}" />
             <Setter Property="BorderBrush" Value="{DynamicResource PanelDivider}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="CornerRadius" Value="4" />
             <Setter Property="ClipToBounds" Value="True" />
         </Style>
 
         <Style Selector="Border.pill">
-            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="Padding" Value="6,2" />
         </Style>
         <Style Selector="Border.pillSuccess">
             <Setter Property="Background" Value="{DynamicResource SuccessBadgeBackground}" />
@@ -195,21 +223,20 @@
             <Setter Property="Background" Value="{DynamicResource SubtleSurface}" />
             <Setter Property="BorderBrush" Value="{DynamicResource PanelDivider}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="5" />
-            <Setter Property="Padding" Value="7,2" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+            <Setter Property="Padding" Value="5,1" />
         </Style>
 
         <Style Selector="Button">
             <Setter Property="FontSize" Value="12" />
-            <Setter Property="MinHeight" Value="28" />
-            <Setter Property="Padding" Value="10,4" />
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
         </Style>
         <Style Selector="Button.toolbar">
-            <Setter Property="Height" Value="30" />
-            <Setter Property="MinHeight" Value="30" />
-            <Setter Property="Padding" Value="10,0" />
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Padding" Value="8,0" />
             <Setter Property="Background" Value="{DynamicResource PanelBackground}" />
             <Setter Property="BorderBrush" Value="{DynamicResource PanelDivider}" />
             <Setter Property="BorderThickness" Value="1" />
@@ -220,9 +247,8 @@
         </Style>
 
         <Style Selector="Button.subtle">
-            <Setter Property="MinHeight" Value="24" />
-            <Setter Property="Padding" Value="8,2" />
-            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="MinHeight" Value="22" />
+            <Setter Property="Padding" Value="7,1" />
             <Setter Property="FontSize" Value="11.5" />
             <Setter Property="Background" Value="{DynamicResource SubtleSurface}" />
             <Setter Property="BorderBrush" Value="{DynamicResource PanelDivider}" />
@@ -236,9 +262,8 @@
         <Style Selector="Button.flat">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="6,3" />
-            <Setter Property="CornerRadius" Value="5" />
-            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Padding" Value="5,1" />
+            <Setter Property="MinHeight" Value="22" />
         </Style>
         <Style Selector="Button.flat:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource SubtleSurface}" />
@@ -252,9 +277,8 @@
         </Style>
 
         <Style Selector="Button.runControl">
-            <Setter Property="Width" Value="34" />
+            <Setter Property="Width" Value="28" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="CornerRadius" Value="5" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
@@ -278,35 +302,42 @@
             <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
             <Setter Property="Foreground" Value="{DynamicResource ErrorText}" />
         </Style>
-        <Style Selector="Button.runControl:disabled /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource SubtleSurface}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource PanelDivider}" />
+        <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource DisabledText}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DisabledEdge}" />
+        </Style>
+        <Style Selector="Button.flat:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="Transparent" />
         </Style>
 
         <Style Selector="TextBox">
+            <Setter Property="Padding" Value="6,2" />
             <Setter Property="FontSize" Value="12" />
-            <Setter Property="MinHeight" Value="30" />
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
             <Setter Property="Background" Value="{DynamicResource InputBackground}" />
             <Setter Property="BorderBrush" Value="{DynamicResource PanelDivider}" />
         </Style>
         <Style Selector="ComboBox">
+            <Setter Property="Padding" Value="6,0" />
             <Setter Property="FontSize" Value="12" />
-            <Setter Property="MinHeight" Value="26" />
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
         </Style>
 
         <Style Selector="TabItem">
-            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="Medium" />
-            <Setter Property="MinHeight" Value="38" />
-            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Padding" Value="10,0" />
         </Style>
         <Style Selector="TabItem:selected">
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
 
         <Style Selector="CheckBox">
+            <Setter Property="CornerRadius" Value="2" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="MinHeight" Value="22" />
             <Setter Property="Padding" Value="6,0,0,0" />
@@ -325,19 +356,24 @@
             <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
         </Style>
         <Style Selector=":is(TextBlock).section">
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
 
+        <!-- Keep an 8px drag target centered on each 4px gap. -->
+        <Style Selector="GridSplitter">
+            <Setter Property="ZIndex" Value="1" />
+        </Style>
         <Style Selector="GridSplitter.vsplit">
             <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Margin" Value="-2,0" />
             <Setter Property="Width" Value="8" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="VerticalAlignment" Value="Stretch" />
             <Setter Property="Template">
                 <ControlTemplate>
                     <Border Background="Transparent">
-                        <Border Width="3" Height="28" CornerRadius="2"
+                        <Border Width="2" Height="22" CornerRadius="1"
                                 Background="{DynamicResource SplitterHandle}" Opacity="0.5"
                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
@@ -350,13 +386,14 @@
 
         <Style Selector="GridSplitter.hsplit">
             <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Margin" Value="0,-2" />
             <Setter Property="Height" Value="8" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="VerticalAlignment" Value="Stretch" />
             <Setter Property="Template">
                 <ControlTemplate>
                     <Border Background="Transparent">
-                        <Border Width="28" Height="3" CornerRadius="2"
+                        <Border Width="22" Height="2" CornerRadius="1"
                                 Background="{DynamicResource SplitterHandle}" Opacity="0.5"
                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
