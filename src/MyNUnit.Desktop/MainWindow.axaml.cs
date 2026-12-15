@@ -368,6 +368,29 @@ internal sealed partial class MainWindow : Window
         }
     }
 
+    private void PrepareStackPicker(object? sender, EventArgs e)
+    {
+        StackFrames.Width = Math.Clamp(SourceToolbar.Bounds.Width - 48, 280, 860);
+    }
+
+    private void FrameTapped(object? sender, TappedEventArgs e)
+    {
+        if ((e.Source as Control)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is SourceFrame frame)
+        {
+            workspace.Source.SelectedFrame = frame;
+            StackPicker.Flyout?.Hide();
+        }
+    }
+
+    private void FrameKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && StackFrames.SelectedItem is SourceFrame)
+        {
+            StackPicker.Flyout?.Hide();
+            e.Handled = true;
+        }
+    }
+
     private void SourceLineAttached(object? sender, VisualTreeAttachmentEventArgs e)
     {
         if (sender is Border { DataContext: SourceLine { IsTarget: true } } line)

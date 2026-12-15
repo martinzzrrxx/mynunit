@@ -43,7 +43,7 @@ An active rule overrides the category buttons. Click **Rule active ×** to retur
 
 The progress bar shows completion and elapsed time. Hover over a tile for details or click it to select the corresponding test. For large runs, click a grouped tile to open a live heatmap of individual tests. Right-click the progress bar and choose **Show failed tests only** to focus on failures.
 
-Select a failed test to inspect its duration, error message, stack trace, and output. When available, MyNUnit also shows the error code and HRESULT. Select a stack frame to preview the failing line. If the build machine used a different source directory, open **Path mapping…**, enter the build and local source roots, and click **Apply mapping**.
+Select a failed test to inspect its duration, error message, stack trace, and output. When available, MyNUnit also shows the error code and HRESULT. Click the file name and line number above the source preview to open the stack trace. Choose a frame to highlight its source line, or drag across the text to copy it. If the build machine used a different source directory, open **Path mapping…**, enter the build and local source roots, and click **Apply mapping**.
 
 ## Copy logs and export results
 

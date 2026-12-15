@@ -431,12 +431,33 @@ await session.Dispatch<int>(async () =>
         Require(copied == code.SelectedText?.ReplaceLineEndings("\n") && copied?.TrimEnd('\n').Split('\n').Length == 3 &&
             copied.Split('\n')[1] == workspace.Source.Lines[firstLine + 1].Text,
             "Dragging across source lines and copying did not preserve the selected code.");
-        var frameText = window.FindControl<ListBox>("StackFrames")!.GetVisualDescendants().OfType<SelectableTextBlock>()
+        var picker = window.FindControl<Button>("StackPicker")!;
+        var frames = window.FindControl<ListBox>("StackFrames")!;
+        Require(picker.IsEffectivelyVisible && !picker.Flyout!.IsOpen &&
+            picker.GetVisualAncestors().Contains(window.FindControl<Grid>("SourceToolbar")!),
+            "Stack trace should start collapsed in the source toolbar.");
+        var original = workspace.Source.SelectedFrame!;
+        workspace.Source.SetStack($"at {original.Method} in {original.BuildPath}:line {original.Line}\n" +
+            $"at Caller() in {original.BuildPath}:line 1");
+        Tap(window, picker, new Point(12, 12));
+        Require(picker.Flyout!.IsOpen && Equals(frames.SelectedItem, original),
+            "Stack picker did not open at the current frame.");
+        var frameText = frames.GetVisualDescendants().OfType<SelectableTextBlock>()
             .First(block => block.DataContext is SourceFrame && block.Text?.StartsWith("at ", StringComparison.Ordinal) == true);
-        frameText.SelectAll();
-        Require(frameText.SelectedText == frameText.Text, "Stack frame text was not selectable.");
+        var drag = frameText.TranslatePoint(new Point(3, 6), window)!.Value;
+        window.MouseMove(drag);
+        window.MouseDown(drag, MouseButton.Left);
+        window.MouseMove(drag + new Vector(36, 0), RawInputModifiers.LeftMouseButton);
+        window.MouseUp(drag + new Vector(36, 0), MouseButton.Left);
+        Require(picker.Flyout.IsOpen && !string.IsNullOrEmpty(frameText.SelectedText),
+            "Dragging across a stack frame should select text and keep the picker open.");
         Require(workspace.Progress.Failed == 1 && workspace.Progress.Passed == 0 &&
-            window.FindControl<ListBox>("StackFrames")?.SelectedItem is SourceFrame, "Failure counts or source selection missing.");
+            frames.SelectedItem is SourceFrame, "Failure counts or source selection missing.");
+        var caller = frames.GetVisualDescendants().OfType<SelectableTextBlock>().Single(t => t.Text == "at Caller()");
+        Tap(window, caller, new Point(16, 6));
+        Require(!picker.Flyout.IsOpen && workspace.Source.SelectedFrame?.Line == 1 &&
+            workspace.Source.Lines.Any(line => line.Number == 1 && line.IsTarget),
+            "Choosing a stack frame did not close the picker and highlight its line.");
         var failureReport = XDocument.Parse(await Export(xml: true));
         Require((string?)failureReport.Root?.Attribute("result") == "Failed" &&
             failureReport.Descendants("failure").Any(node => node.Value.Contains(message, StringComparison.Ordinal)) &&

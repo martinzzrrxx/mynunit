@@ -13,6 +13,10 @@
         <x:Double x:Key="CheckBoxMinHeight">22</x:Double>
     </Window.Resources>
     <Window.Styles>
+        <Style Selector="FlyoutPresenter.stackPicker">
+            <Setter Property="MaxWidth" Value="920" />
+            <Setter Property="Padding" Value="8" />
+        </Style>
         <Style Selector="ListBox.log">
             <Setter Property="Background" Value="{DynamicResource SourceBackground}" />
             <Setter Property="BorderThickness" Value="0" />
@@ -311,41 +315,6 @@
                                         <local:LogView x:Name="TestOutput" Classes="log" MaxHeight="200"
                                                        ItemsSource="{Binding SelectedOutput}" IsVisible="{Binding HasSelectedOutput}"
                                                        AutomationProperties.Name="Selected test output" />
-                                        <StackPanel Spacing="4" IsVisible="{Binding Source.HasFrames}">
-                                            <SelectableTextBlock Classes="section" Text="Stack trace" />
-                                            <ListBox x:Name="StackFrames" ItemsSource="{Binding Source.Frames}"
-                                                     SelectedItem="{Binding Source.SelectedFrame, Mode=TwoWay}" Background="Transparent"
-                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                                                <ListBox.Styles>
-                                                    <Style Selector="ListBoxItem">
-                                                        <Setter Property="Padding" Value="10,6" />
-                                                        <Setter Property="MinHeight" Value="30" />
-                                                        <Setter Property="CornerRadius" Value="6" />
-                                                        <Setter Property="Margin" Value="0,1" />
-                                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                                    </Style>
-                                                    <Style Selector="ListBoxItem:selected">
-                                                        <Setter Property="Background" Value="{DynamicResource SelectionFill}" />
-                                                    </Style>
-                                                    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
-                                                        <Setter Property="Background" Value="{DynamicResource SelectionFill}" />
-                                                    </Style>
-                                                </ListBox.Styles>
-                                                <ListBox.ItemTemplate>
-                                                    <DataTemplate x:DataType="local:SourceFrame">
-                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                                            <SelectableTextBlock Text="{Binding Method, StringFormat='at {0}'}"
-                                                                       FontFamily="Cascadia Code, Consolas, Menlo, monospace" FontSize="12"
-                                                                       VerticalAlignment="Center" ToolTip.Tip="{Binding Method}"
-                                                                       TextTrimming="CharacterEllipsis" />
-                                                            <SelectableTextBlock Grid.Column="1" Text="{Binding Label}" Foreground="{DynamicResource ActiveText}"
-                                                                       TextDecorations="Underline" MaxWidth="200" TextTrimming="CharacterEllipsis"
-                                                                       VerticalAlignment="Center" FontSize="12" ToolTip.Tip="{Binding BuildPath}" />
-                                                        </Grid>
-                                                    </DataTemplate>
-                                                </ListBox.ItemTemplate>
-                                            </ListBox>
-                                        </StackPanel>
                                     </StackPanel>
                                 </ScrollViewer>
 
@@ -356,16 +325,64 @@
                                           Background="{DynamicResource PanelHeaderBackground}">
                                         <Border Grid.ColumnSpan="3" BorderBrush="{DynamicResource PanelDivider}"
                                                 BorderThickness="0,1,0,1" IsHitTestVisible="False" />
-                                        <Grid ColumnDefinitions="Auto,Auto,*" Margin="12,0,0,0" ColumnSpacing="8">
-                                            <Border Background="{DynamicResource PrimaryButtonBackground}" CornerRadius="4" VerticalAlignment="Center"
-                                                    IsVisible="{Binding Source.IsCSharp}" Padding="6,2">
-                                                <SelectableTextBlock Text="C#" Foreground="White" FontWeight="SemiBold" FontSize="10.5" />
-                                            </Border>
-                                            <SelectableTextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding Source.FileName}" TextTrimming="CharacterEllipsis"
-                                                       VerticalAlignment="Center" ToolTip.Tip="{Binding Source.Message}" />
-                                            <SelectableTextBlock Grid.Column="2" Classes="muted" x:Name="SourcePath" Text="{Binding Source.Message}" TextTrimming="CharacterEllipsis"
+                                        <DockPanel Margin="6,0,0,0">
+                                            <Button x:Name="StackPicker" DockPanel.Dock="Left" Classes="flat" VerticalAlignment="Center"
+                                                    IsVisible="{Binding Source.HasFrames}" AutomationProperties.Name="Stack trace"
+                                                    ToolTip.Tip="{Binding Source.SelectedFrame.Method, StringFormat='Stack trace — {0}'}">
+                                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                                    <Border Background="{DynamicResource PrimaryButtonBackground}" CornerRadius="4"
+                                                            IsVisible="{Binding Source.IsCSharp}" Padding="6,2">
+                                                        <TextBlock Text="C#" Foreground="White" FontWeight="SemiBold" FontSize="10.5" />
+                                                    </Border>
+                                                    <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding Source.SelectedFrame.Label}"
+                                                               MaxWidth="164" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    <PathIcon Grid.Column="2" Width="10" Height="6" Foreground="{DynamicResource MutedText}"
+                                                              Data="M0 1.4 L1.4 0 L5 3.6 L8.6 0 L10 1.4 L5 6.4 Z" />
+                                                </Grid>
+                                                <Button.Flyout>
+                                                    <Flyout Placement="BottomEdgeAlignedLeft" Opening="PrepareStackPicker" FlyoutPresenterClasses="stackPicker">
+                                                        <StackPanel Spacing="4">
+                                                            <SelectableTextBlock Classes="section" Text="Stack trace" />
+                                                            <ListBox x:Name="StackFrames" MaxHeight="300" Tapped="FrameTapped" KeyDown="FrameKeyDown"
+                                                                     ItemsSource="{Binding Source.Frames}"
+                                                                     SelectedItem="{Binding Source.SelectedFrame, Mode=TwoWay}" Background="Transparent"
+                                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                                                <ListBox.Styles>
+                                                                    <Style Selector="ListBoxItem">
+                                                                        <Setter Property="Padding" Value="8,4" />
+                                                                        <Setter Property="MinHeight" Value="26" />
+                                                                        <Setter Property="CornerRadius" Value="6" />
+                                                                        <Setter Property="Margin" Value="0,1" />
+                                                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                                    </Style>
+                                                                    <Style Selector="ListBoxItem:selected">
+                                                                        <Setter Property="Background" Value="{DynamicResource SelectionFill}" />
+                                                                    </Style>
+                                                                    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+                                                                        <Setter Property="Background" Value="{DynamicResource SelectionFill}" />
+                                                                    </Style>
+                                                                </ListBox.Styles>
+                                                                <ListBox.ItemTemplate>
+                                                                    <DataTemplate x:DataType="local:SourceFrame">
+                                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                                                            <SelectableTextBlock Background="Transparent" Text="{Binding Method, StringFormat='at {0}'}"
+                                                                                       FontFamily="Cascadia Code, Consolas, Menlo, monospace" FontSize="12"
+                                                                                       VerticalAlignment="Center" ToolTip.Tip="{Binding Method}"
+                                                                                       TextTrimming="CharacterEllipsis" />
+                                                                            <SelectableTextBlock Grid.Column="1" Background="Transparent" Text="{Binding Label}" Foreground="{DynamicResource ActiveText}"
+                                                                                       TextDecorations="Underline" MaxWidth="200" TextTrimming="CharacterEllipsis"
+                                                                                       VerticalAlignment="Center" FontSize="12" ToolTip.Tip="{Binding BuildPath}" />
+                                                                        </Grid>
+                                                                    </DataTemplate>
+                                                                </ListBox.ItemTemplate>
+                                                            </ListBox>
+                                                        </StackPanel>
+                                                    </Flyout>
+                                                </Button.Flyout>
+                                            </Button>
+                                            <SelectableTextBlock Margin="4,0,0,0" Classes="muted" x:Name="SourcePath" Text="{Binding Source.Message}" TextTrimming="CharacterEllipsis"
                                                        FontSize="11.5" VerticalAlignment="Center" ToolTip.Tip="{Binding Source.Message}" />
-                                        </Grid>
+                                        </DockPanel>
                                         <Button Grid.Column="1" Classes="subtle" Content="Open source ↗" IsEnabled="{Binding Source.CanOpen}"
                                                 VerticalAlignment="Center" Click="OpenSource" />
                                         <Button Grid.Column="2" Classes="subtle" Content="Path mapping…" Margin="0,0,10,0" VerticalAlignment="Center">
