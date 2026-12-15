@@ -100,6 +100,12 @@ internal sealed partial class MainWindow : Window
     private static GridLength Star(double weight) => new(weight, GridUnitType.Star);
     private static double Ratio(GridLength first, GridLength second) => first.Value / (first.Value + second.Value);
 
+    private async void ReloadAssembly(object? sender, RoutedEventArgs e)
+    {
+        if (workspace.LoadedAssemblyPath is { } path)
+            await OpenAssemblyAsync(path);
+    }
+
     private async void Browse(object? sender, RoutedEventArgs e)
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions

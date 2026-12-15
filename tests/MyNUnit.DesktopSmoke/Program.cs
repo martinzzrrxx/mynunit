@@ -121,6 +121,7 @@ await session.Dispatch<int>(async () =>
         VerifyProgressGroups();
         VerifyHeatmap(window, workspace);
         await VerifySavedSettings();
+        await VerifyAssemblyChanges();
     }
     finally
     {
@@ -131,6 +132,64 @@ await session.Dispatch<int>(async () =>
         settingsDirectory.Delete();
     }
     return 0;
+
+    async Task VerifyAssemblyChanges()
+    {
+        var folder = Directory.CreateTempSubdirectory("mynunit-rebuild-");
+        var copy = Path.Combine(folder.FullName, Path.GetFileName(args[0]));
+        var model = new Workspace(new SettingsStore(Path.Combine(folder.FullName, "settings.json")));
+        var host = new MainWindow(model, null);
+        host.Show();
+        try
+        {
+            foreach (var file in Directory.GetFiles(Path.GetDirectoryName(Path.GetFullPath(args[0]))!))
+                File.Copy(file, Path.Combine(folder.FullName, Path.GetFileName(file)));
+            model.AssemblyPath = copy;
+            await model.DiscoverAsync();
+            Require(model.CanRun && !model.ShowAssemblyChange, model.Status);
+            model.Search = "Writes";
+            model.Categories.Single(c => c.Name == "Network").Included = true;
+            var selected = FindCases(model.TestTree).First();
+            selected.IsChecked = true;
+            var tree = model.TestTree;
+            var reload = host.FindControl<Button>("ReloadAssemblyButton")!;
+            var stamp = File.GetLastWriteTimeUtc(copy).AddMinutes(1);
+            File.SetLastWriteTimeUtc(copy, stamp);
+            using (File.Open(copy, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                await Task.Delay(2000, timeout.Token);
+                Require(!model.ShowAssemblyChange, "Reload offered while the assembly was locked.");
+            }
+            while (!model.ShowAssemblyChange)
+                await Task.Delay(50, timeout.Token);
+            host.UpdateLayout();
+            Require(reload.IsEffectivelyVisible, "Assembly prompt missing.");
+            Require(ReferenceEquals(tree, model.TestTree), "A rebuild silently replaced the current test tree.");
+            File.Delete(copy);
+            Tap(host, reload, new Point(8, 8));
+            while (model.IsBusy)
+                await Task.Delay(25, timeout.Token);
+            await Task.Delay(1100, timeout.Token);
+            Require(model.ShowAssemblyChange && reload.IsEffectivelyVisible && ReferenceEquals(tree, model.TestTree),
+                "Failed reload should retain the current tree and offer a retry.");
+
+            File.Copy(args[0], copy + ".tmp");
+            File.SetLastWriteTimeUtc(copy + ".tmp", stamp.AddMinutes(1));
+            File.Move(copy + ".tmp", copy, true);
+            Tap(host, reload, new Point(8, 8));
+            while (model.IsBusy)
+                await Task.Delay(25, timeout.Token);
+            Require(!model.ShowAssemblyChange && !ReferenceEquals(tree, model.TestTree) && model.CanRun &&
+                model.Search == "Writes" && model.IncludedCount == 1 &&
+                FindCases(model.TestTree).Any(t => t.IsChecked && t.Name == selected.Name),
+                $"Reload did not preserve test selection. {model.Status}");
+        }
+        finally
+        {
+            host.Close();
+            folder.Delete(recursive: true);
+        }
+    }
 
     async Task VerifyProcessUsage()
     {

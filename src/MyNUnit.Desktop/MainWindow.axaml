@@ -31,7 +31,7 @@
             <Setter Property="CornerRadius" Value="0" />
         </Style>
     </Window.Styles>
-    <Grid RowDefinitions="Auto,*,Auto">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
         <Border Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,0,0,1" Padding="12,8">
             <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
                 <Border Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="1"
@@ -158,7 +158,18 @@
             </Grid>
         </Border>
 
-        <Grid x:Name="WorkspacePanels" Grid.Row="1" Margin="8" Background="{DynamicResource WorkspaceBackground}">
+        <Border Grid.Row="1" IsVisible="{Binding ShowAssemblyChange}" Background="{DynamicResource ErrorSurface}"
+                BorderBrush="{DynamicResource ErrorAccent}" BorderThickness="3,0,0,0" Padding="12,3">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                <TextBlock Text="Test Assembly changed" Foreground="{DynamicResource ErrorText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding LoadedAssemblyName}" ToolTip.Tip="{Binding LoadedAssemblyPath}"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <Button Grid.Column="2" x:Name="ReloadAssemblyButton" Content="Reload" Classes="flat" Foreground="{DynamicResource ErrorText}" FontWeight="SemiBold"
+                        Click="ReloadAssembly" ToolTip.Tip="Rediscover tests without running them" />
+            </Grid>
+        </Border>
+
+        <Grid x:Name="WorkspacePanels" Grid.Row="2" Margin="8" Background="{DynamicResource WorkspaceBackground}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="32*" MinWidth="345" />
                 <ColumnDefinition Width="8" />
@@ -455,7 +466,7 @@
             </Border>
         </Grid>
 
-        <Grid Grid.Row="1" Background="#33000000" IsVisible="{Binding IsDiscovering}">
+        <Grid Grid.Row="2" Background="#33000000" IsVisible="{Binding IsDiscovering}">
             <Border HorizontalAlignment="Center" VerticalAlignment="Center" Width="320" Padding="18,15"
                     Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelDivider}"
                     BorderThickness="1" CornerRadius="6">
@@ -469,7 +480,7 @@
             </Border>
         </Grid>
 
-        <Border Grid.Row="2" Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,1,0,0" Padding="12,5">
+        <Border Grid.Row="3" Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,1,0,0" Padding="12,5">
             <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10">
                 <Ellipse Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Center" Fill="{DynamicResource SuccessText}" IsVisible="{Binding CanEdit}" />
                 <Ellipse Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Center" Fill="{DynamicResource ActiveText}" IsVisible="{Binding IsBusy}" />

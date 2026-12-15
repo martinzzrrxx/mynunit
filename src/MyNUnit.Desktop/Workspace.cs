@@ -37,6 +37,7 @@ internal sealed partial class Workspace : Bindable
     private TestCase[] catalog = [];
     private TestCase[] matches = [];
     private string? loadedAssembly;
+    private AssemblyMonitor? assemblyMonitor;
     private CancellationTokenSource? operation;
     private string assemblyPath = "";
     private string colorTheme = "System";
@@ -71,13 +72,20 @@ internal sealed partial class Workspace : Bindable
         }
         Usage.Sample();
         refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
-        refreshTimer.Tick += (_, _) =>
+        refreshTimer.Tick += async (_, _) =>
         {
             RefreshLog();
             Progress.Tick();
             Usage.Sample();
             if (loadedAssembly is not null && selectionSaveDue <= DateTime.UtcNow)
                 SaveSelection();
+            if (assemblyMonitor is { } monitor)
+            {
+                var changed = monitor.Changed;
+                await monitor.CheckAsync();
+                if (assemblyMonitor == monitor && changed != monitor.Changed)
+                    Notify(nameof(ShowAssemblyChange));
+            }
         };
         refreshTimer.Start();
     }
@@ -119,6 +127,8 @@ internal sealed partial class Workspace : Bindable
     public string LoadedAssemblyName => Path.GetFileName(loadedAssembly) ?? "";
     public string RunnerRuntime { get; private set; } = "";
     public string? LoadedAssemblyPath => loadedAssembly;
+    public bool ShowAssemblyChange => CanEdit && assemblyMonitor?.Changed == true;
+
     public string Search { get => search; set { if (Set(ref search, value)) UpdateFilterSelection(); } }
     public bool MatchAll { get => matchAll; set { if (Set(ref matchAll, value)) UpdateFilterSelection(); } }
     public string AdvancedRule { get => advancedRule; set { if (Set(ref advancedRule, value)) UpdateFilterSelection(); } }
@@ -363,7 +373,12 @@ internal sealed partial class Workspace : Bindable
     private async Task<bool> DiscoverCoreAsync(CancellationToken token)
     {
         var input = AssemblyPath;
-        var path = await Task.Run(() => ResolveAssembly(input), token);
+        // Capture the version before discovery so a rebuild during discovery is still detected.
+        var (path, monitor) = await Task.Run(() =>
+        {
+            var resolved = ResolveAssembly(input);
+            return (resolved, new AssemblyMonitor(resolved));
+        }, token);
         token.ThrowIfCancellationRequested();
         SaveSelection();
         string? report = null;
@@ -414,6 +429,7 @@ internal sealed partial class Workspace : Bindable
             RefreshSelectedDetails();
         }
         loadedAssembly = path;
+        assemblyMonitor = monitor;
         RunnerRuntime = runtime;
         Notify(nameof(RunnerRuntime));
         Notify(nameof(LoadedAssemblyName));
@@ -596,6 +612,7 @@ internal sealed partial class Workspace : Bindable
     public void Close()
     {
         refreshTimer.Stop();
+        assemblyMonitor = null;
         Usage.Dispose();
         SaveSelection();
         Stop();
@@ -1030,6 +1047,7 @@ internal sealed partial class Workspace : Bindable
         Notify(nameof(Counts));
         Notify(nameof(IsBusy));
         Notify(nameof(IsDiscovering));
+        Notify(nameof(ShowAssemblyChange));
         Notify(nameof(CanEdit));
         Notify(nameof(CanRun));
         Notify(nameof(CanRunOrStop));
