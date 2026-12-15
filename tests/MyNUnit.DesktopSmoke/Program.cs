@@ -414,7 +414,8 @@ await session.Dispatch<int>(async () =>
         var failure = FindCases(workspace.TestTree).Single();
         workspace.SelectedNode = failure;
         await workspace.RunMatchedAsync();
-        var detail = window.FindControl<TextBox>("FailureDetails")?.Text ?? "";
+        var failureDetails = window.FindControl<SelectableTextBlock>("FailureDetails")!;
+        var detail = failureDetails.Text ?? "";
         Require(failure.Outcome == "Failed" && detail.Contains(message, StringComparison.Ordinal), "The failure detail was not shown.");
         Require(detail == workspace.SelectedDetail && detail.Contains(failure.Duration, StringComparison.Ordinal) &&
             detail.IndexOf(message, StringComparison.Ordinal) < detail.IndexOf(failure.Case!.FullName, StringComparison.Ordinal) &&
@@ -425,6 +426,10 @@ await session.Dispatch<int>(async () =>
             "A failed result did not count toward progress or report its duration.");
         Require(workspace.Source.Lines.Any(line => line.IsTarget), "The source preview did not load the failed line.");
         Dispatcher.UIThread.RunJobs();
+        failureDetails.SelectAll();
+        Require(failureDetails.SelectedText == detail && failureDetails.FocusAdorner is null &&
+            failureDetails.Parent is Border { BorderThickness: var thickness } && thickness == default,
+            "Failure details should be selectable without a panel or focus border.");
         var title = window.FindControl<SelectableTextBlock>("TestTitle")!;
         var pathLabel = window.FindControl<SelectableTextBlock>("SourcePath")!;
         var code = window.FindControl<CodePreview>("SourceCode")!;
