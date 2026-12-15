@@ -394,7 +394,7 @@
                                         </Button>
                                     </Grid>
                                     <Border x:Name="SourceViewport" Grid.Row="1" Background="{DynamicResource SourceBackground}">
-                                        <ScrollViewer HorizontalScrollBarVisibility="Auto">
+                                        <ScrollViewer x:Name="SourceScroll" HorizontalScrollBarVisibility="Auto">
                                             <Grid Margin="0,2">
                                                 <ItemsControl ItemsSource="{Binding Source.Lines}">
                                                     <ItemsControl.ItemTemplate>

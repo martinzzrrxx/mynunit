@@ -76,7 +76,8 @@ internal sealed partial class SourcePreview : Bindable
                 return;
             }
 
-            const int context = 9;
+            // Bound the number of syntax-highlighted lines even for large generated files.
+            const int context = 100;
             var isCSharp = file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
             var first = Math.Max(1, frame.Line - context);
             Lines = File.ReadLines(file).Skip(first - 1).Take(frame.Line - first + context + 1)

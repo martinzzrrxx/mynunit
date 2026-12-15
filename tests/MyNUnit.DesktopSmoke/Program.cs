@@ -105,6 +105,7 @@ await session.Dispatch<int>(async () =>
             return 0;
         }
         VerifyTheme();
+        VerifyMappedSource();
         await VerifyProcessUsage();
         await VerifySuite(args[0], "WritesAllOutput", "FailsWithSourceLocation", "sample failure",
             ["console-1", "error-1", "trace-1"], expectCode: false);
@@ -132,6 +133,27 @@ await session.Dispatch<int>(async () =>
         settingsDirectory.Delete();
     }
     return 0;
+
+    void VerifyMappedSource()
+    {
+        var path = Path.Combine(settingsDirectory.FullName, "Example.cs");
+        try
+        {
+            File.WriteAllLines(path, Enumerable.Range(1, 3000).Select(n => $"// line {n}"));
+            var preview = new SourcePreview { BuildRoot = "build", LocalRoot = settingsDirectory.FullName };
+            preview.SetStack("at First() in build/Example.cs:line 2308\nat Last() in build/Example.cs:line 3000");
+            Require(preview.Lines.Count == 201 && preview.Lines[0].Number == 2208 &&
+                preview.Lines[100] is { IsTarget: true, Text: "// line 2308" } && preview.Lines[^1].Number == 2408,
+                "Mapped source should provide 100 lines on either side of the selected frame.");
+            preview.SelectedFrame = preview.Frames.Last();
+            Require(preview.Lines.Count == 101 && preview.Lines[^1] is { IsTarget: true, Number: 3000 },
+                "Mapped source should stop at the last line of the file.");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 
     async Task VerifyAssemblyChanges()
     {
@@ -442,7 +464,15 @@ await session.Dispatch<int>(async () =>
             "Selecting source code lost lines or included gutter text.");
         var viewport = window.FindControl<Border>("SourceViewport")!;
         var top = viewport.TranslatePoint(default, code)!.Value.Y;
-        var firstLine = Math.Max(0, (int)Math.Ceiling(top / code.LineHeight));
+        var sourceScroll = window.FindControl<ScrollViewer>("SourceScroll")!;
+        var target = workspace.Source.Lines.Single(line => line.IsTarget);
+        Require(workspace.Source.Lines.Count > 19 && workspace.Source.Lines[0].Number == Math.Max(1, target.Number - 100),
+            "Source preview did not include the expanded context.");
+        var targetCenter = (target.Number - workspace.Source.Lines[0].Number + 0.5) * code.LineHeight - top;
+        Require(Math.Abs(targetCenter - sourceScroll.Viewport.Height / 2) <= 2,
+            $"Source target at {targetCenter} was not centered in the {sourceScroll.Viewport.Height} px viewport.");
+        // End the drag on the failing statement, rather than a potentially blank line at the top.
+        var firstLine = target.Number - workspace.Source.Lines[0].Number - 2;
         var start = code.TranslatePoint(new Point(1, (firstLine + 0.5) * code.LineHeight), window)!.Value;
         var end = start + new Vector(30, 2 * code.LineHeight);
         window.MouseDown(start, MouseButton.Left);
@@ -453,7 +483,7 @@ await session.Dispatch<int>(async () =>
         var copied = (await window.Clipboard!.TryGetTextAsync())?.ReplaceLineEndings("\n");
         Require(copied == code.SelectedText?.ReplaceLineEndings("\n") && copied?.TrimEnd('\n').Split('\n').Length == 3 &&
             copied.Split('\n')[1] == workspace.Source.Lines[firstLine + 1].Text,
-            "Dragging across source lines and copying did not preserve the selected code.");
+            $"Dragging across source lines and copying did not preserve the selected code: {copied}.");
         var picker = window.FindControl<Button>("StackPicker")!;
         var frames = window.FindControl<ListBox>("StackFrames")!;
         Require(picker.IsEffectivelyVisible && !picker.Flyout!.IsOpen &&

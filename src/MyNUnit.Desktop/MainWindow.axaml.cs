@@ -393,8 +393,16 @@ internal sealed partial class MainWindow : Window
 
     private void SourceLineAttached(object? sender, VisualTreeAttachmentEventArgs e)
     {
-        if (sender is Border { DataContext: SourceLine { IsTarget: true } } line)
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => line.BringIntoView(), Avalonia.Threading.DispatcherPriority.Loaded);
+        if (sender is not Border { DataContext: SourceLine { IsTarget: true } } line)
+            return;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (line.TranslatePoint(new Point(0, line.Bounds.Height / 2), SourceScroll) is not { } center)
+                return;
+            var offset = SourceScroll.Offset.Y + center.Y - SourceScroll.Viewport.Height / 2;
+            SourceScroll.Offset = new Vector(0, offset);
+        }, DispatcherPriority.Loaded);
     }
 
     private async void OpenSource(object? sender, RoutedEventArgs e)
