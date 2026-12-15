@@ -62,6 +62,18 @@ public sealed class UncategorizedSamples
 }
 
 [TestFixture]
+public sealed class CustomErrorSamples
+{
+    private sealed class SampleException : Exception
+    {
+        public int Code => 4567;
+    }
+
+    [Test, Category("CustomCode")]
+    public void ReportsCustomCode() => throw new SampleException();
+}
+
+[TestFixture]
 [Category("ErrorCodes")]
 public sealed class FailureCodeSamples
 {

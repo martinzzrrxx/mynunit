@@ -78,12 +78,20 @@ internal sealed class FailureCodeCapture : IDisposable
     private void OnFirstChance(object? sender, FirstChanceExceptionEventArgs args)
     {
         var exception = args.Exception;
-        if (insideObserver || (exception is not Win32Exception && exception.GetType().FullName != "nsoftware.IPWorks.IPWorksException"))
+        if (insideObserver)
             return;
 
         insideObserver = true;
         try
         {
+            // Inspect metadata only. Read the property after matching the final NUnit failure.
+            if (exception is not Win32Exception)
+            {
+                var property = exception.GetType().GetProperty("Code");
+                if (property?.PropertyType != typeof(int) || property.GetGetMethod() is not { IsStatic: false } ||
+                    property.GetIndexParameters().Length != 0)
+                    return;
+            }
             if (getTestId() is not { } id)
                 return;
             var exceptions = candidates.GetOrAdd(id, static _ => []);

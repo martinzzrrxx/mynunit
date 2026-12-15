@@ -82,6 +82,12 @@ if ($codingEvents.Count -ne 1 -or $codingEvents[0].testId -ne $nativeCase.id -or
     throw 'Expected exactly one code for the exception that failed its test.'
 }
 
+$custom = Invoke-Runner run custom-code 1 @('--include', 'CustomCode')
+$customCodes = @($custom | Where-Object kind -eq failure-code)
+if ($customCodes.Count -ne 1 -or $customCodes[0].error.code -ne 4567) {
+    throw 'Expected the public integer Code from the custom exception.'
+}
+
 $cancelPath = Join-Path $outputDir 'cancelled.jsonl'
 $startInfo = [System.Diagnostics.ProcessStartInfo]::new('dotnet')
 $startInfo.UseShellExecute = $false
