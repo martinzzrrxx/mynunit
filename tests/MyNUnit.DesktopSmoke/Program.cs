@@ -144,7 +144,7 @@ await session.Dispatch<int>(async () =>
             window.Close();
         File.Delete(settingsPath);
         File.Delete(settingsPath + ".lock");
-        settingsDirectory.Delete();
+        settingsDirectory.Delete(recursive: true);
     }
     return 0;
 
@@ -215,8 +215,35 @@ await session.Dispatch<int>(async () =>
             model.AssemblyPath = copy;
             await model.DiscoverAsync();
             Require(model.CanRun && !model.ShowAssemblyChange, model.Status);
-            model.Search = "Writes";
             model.Categories.Single(c => c.Name == "Network").Included = true;
+            var failed = FindCases(model.TestTree).Single(t => t.Name == "FailsWithSourceLocation");
+            failed.IsChecked = true;
+            model.SelectedNode = failed;
+            await model.RunCheckedMatchesAsync();
+            Require(model.Progress.Failed == 1 && model.CanRerun, model.Status);
+            var summary = model.Progress.Summary;
+            var firstLog = string.Concat(model.RunOutput.Select(row => row.Raw));
+            using var firstXml = new MemoryStream();
+            await model.ExportAsync(firstXml, xml: true);
+            model.AssemblyPath = Path.GetFullPath(args[0]);
+            await model.DiscoverAsync();
+            Require(!model.Progress.IsVisible && !model.CanRerun && !model.CanExportRun &&
+                !model.HasSelectedTest && model.IncludedCount == 0 && !model.CanRunCheckedMatches,
+                "A different DLL with the same file name inherited a previous run.");
+            model.Search = "WritesAllOutput";
+            await model.RunMatchedAsync();
+            Require(model.Progress.Passed == 2, model.Status);
+            model.AssemblyPath = copy;
+            await model.DiscoverAsync();
+            Require(model.Search == "" && model.IncludedCount == 1 && model.CanRunCheckedMatches &&
+                model.SelectedNode is { IsChecked: true, Outcome: "Failed" } && model.CanRerun &&
+                model.Progress.Summary == summary && model.SelectedDetail.Contains("sample failure") &&
+                model.Source.Lines.Any(l => l.IsTarget) && string.Concat(model.RunOutput.Select(row => row.Raw)) == firstLog,
+                $"Restoring a failure lost filters, selection, output or source. {model.Status}");
+            using var restoredXml = new MemoryStream();
+            await model.ExportAsync(restoredXml, xml: true);
+            Require(firstXml.ToArray().SequenceEqual(restoredXml.ToArray()), "Last-run XML changed after switching.");
+            model.Search = "Writes";
             var selected = FindCases(model.TestTree).First();
             selected.IsChecked = true;
             var tree = model.TestTree;
@@ -238,7 +265,8 @@ await session.Dispatch<int>(async () =>
             while (model.IsBusy)
                 await Task.Delay(25, timeout.Token);
             await Task.Delay(1100, timeout.Token);
-            Require(model.ShowAssemblyChange && reload.IsEffectivelyVisible && ReferenceEquals(tree, model.TestTree),
+            Require(model.ShowAssemblyChange && reload.IsEffectivelyVisible && ReferenceEquals(tree, model.TestTree) &&
+                model.CanExportResult && model.Progress.Failed == 1,
                 "Failed reload should retain the current tree and offer a retry.");
 
             File.Copy(args[0], copy + ".tmp");
@@ -248,6 +276,7 @@ await session.Dispatch<int>(async () =>
             while (model.IsBusy)
                 await Task.Delay(25, timeout.Token);
             Require(!model.ShowAssemblyChange && !ReferenceEquals(tree, model.TestTree) && model.CanRun &&
+                !model.Progress.IsVisible && !model.CanRerun && !model.CanExportRun &&
                 model.Search == "Writes" && model.IncludedCount == 1 &&
                 FindCases(model.TestTree).Any(t => t.IsChecked && t.Name == selected.Name),
                 $"Reload did not preserve test selection. {model.Status}");
@@ -934,6 +963,11 @@ await session.Dispatch<int>(async () =>
             Require(restored.Source.BuildRoot == "build-root" && restored.Source.LocalRoot == workspace.Source.LocalRoot,
                 "Source path mapping was not restored.");
             RequireSelection();
+            Require(restored.Progress is { Completed: 1, Passed: 1 } && restored.CanExportResult &&
+                restored.CanExportLog && restored.RunOutput.Count > 0, $"Last run not restored. {restored.Status}");
+            using var restoredLog = new MemoryStream();
+            await restored.ExportAsync(restoredLog, xml: false);
+            Require(Encoding.UTF8.GetString(restoredLog.ToArray()) == lastLog, "Restored log export changed.");
 
             var recentPicker = restoredWindow.FindControl<ComboBox>("RecentAssemblyPicker") ??
                 throw new InvalidOperationException("Could not find the recent assembly picker.");
@@ -946,10 +980,19 @@ await session.Dispatch<int>(async () =>
                 Require(restored.LoadedAssemblyPath == otherPath && restored.Search != "Writes" &&
                     !restored.Categories.Any(category => category.Favorite),
                     $"Changing assemblies did not restore independent selections. {restored.Status}");
+                Require(restored.Progress is { Completed: 1, Passed: 1 } &&
+                    restored.Progress.Tiles.Single().FullName.Contains("WritesAllOutput"),
+                    "Switching assemblies did not restore the other assembly's result.");
+                restored.SelectRunTile(restored.Progress.Tiles.Single());
+                var output = string.Concat((restored.SelectedOutput ?? []).Select(row => row.Raw));
+                Require(output.Contains("console-1") && output.Contains("trace-1") && !output.Contains("legacy-"),
+                    "Per-test output did not follow the restored test.");
                 recentPicker.SelectedItem = lastPath;
                 while (restored.IsBusy)
                     await Task.Delay(25, timeout.Token);
                 Require(restored.LoadedAssemblyPath == lastPath, restored.Status);
+                Require(restored.Progress.Tiles.Single().FullName.Contains("WritesOutput"),
+                    "Switching back restored results from the wrong assembly.");
                 RequireSelection();
             }
 

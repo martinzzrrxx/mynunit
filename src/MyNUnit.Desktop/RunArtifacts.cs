@@ -12,6 +12,7 @@ internal sealed class RunArtifacts : IDisposable
     private XDocument? result;
 
     public bool HasResult => result is not null;
+    public XDocument? Report => result;
     public bool HasLog { get; private set; }
     public string? LogError { get; private set; }
     public string FileStem { get; }
@@ -30,6 +31,28 @@ internal sealed class RunArtifacts : IDisposable
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             LogError = exception.Message;
+        }
+    }
+
+    public RunArtifacts(string fileStem, XDocument? report, Stream? log)
+    {
+        FileStem = fileStem;
+        result = report;
+        complete = true;
+        if (log is null)
+            return;
+        try
+        {
+            writer = new StreamWriter(new FileStream(logPath, FileMode.CreateNew, FileAccess.Write,
+                FileShare.Read | FileShare.Delete, 65536, FileOptions.DeleteOnClose));
+            log.CopyTo(writer.BaseStream);
+            writer.Flush();
+            HasLog = true;
+        }
+        catch
+        {
+            CloseWriter();
+            throw;
         }
     }
 

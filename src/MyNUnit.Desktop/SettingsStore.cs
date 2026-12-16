@@ -8,6 +8,7 @@ internal sealed record AssemblySelection(string Search, bool MatchAll, string Ad
     string[] Include, string[] Exclude, string[] CheckedTests)
 {
     public string[] Favorites { get; init; } = [];
+    public string? SelectedTest { get; init; }
     public static AssemblySelection Empty { get; } = new("", false, "", [], [], []);
 }
 
@@ -24,6 +25,7 @@ internal sealed record DesktopSettings(string[] RecentAssemblies, CategoryPreset
 
 internal sealed class SettingsStore(string path)
 {
+    public string HistoryDirectory => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "LastRuns");
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,

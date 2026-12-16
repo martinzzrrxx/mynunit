@@ -15,9 +15,11 @@ internal sealed partial class Workspace : Bindable
     private static readonly StringComparer AssemblyPaths = OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly HashSet<string> checkedTests = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, XElement> results = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, LogRows> testOutput = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RunnerErrorCode> failureCodes = new(StringComparer.Ordinal);
+    private Dictionary<string, XElement> results = new(StringComparer.Ordinal);
+    private Dictionary<string, LogRows> testOutput = new(StringComparer.Ordinal);
+    private Dictionary<string, RunnerErrorCode> failureCodes = new(StringComparer.Ordinal);
+    private readonly RunHistory history;
+    private bool savingRun;
     private readonly Dictionary<string, string> startedTests = new(StringComparer.Ordinal);
     private Dictionary<string, TestNode> visibleTests = new(StringComparer.Ordinal);
     private readonly object outputLock = new();
@@ -53,6 +55,7 @@ internal sealed partial class Workspace : Bindable
     {
         runLog = new LogRows(storage);
         this.settingsStore = settingsStore ?? SettingsStore.ForCurrentUser();
+        history = new RunHistory(this.settingsStore.HistoryDirectory);
         try
         {
             var settings = this.settingsStore.Load();
@@ -192,12 +195,12 @@ internal sealed partial class Workspace : Bindable
             return checkedCount == 0 ? count : $"{count} · {checkedCount:N0} checked";
         }
     }
-    public bool IsBusy => operation is not null;
+    public bool IsBusy => operation is not null || savingRun;
     public bool IsDiscovering { get; private set; }
     public bool CanEdit => !IsBusy;
     public bool CanRun => !IsBusy && loadedAssembly == AssemblyPath && matches.Length > 0;
-    public bool CanRunOrStop => IsBusy || CanRun;
-    public string RunOrStopLabel => IsBusy ? "Stop the active run or discovery" :
+    public bool CanRunOrStop => operation != null || CanRun;
+    public string RunOrStopLabel => savingRun ? "Saving the last run" : IsBusy ? "Stop the active run or discovery" :
         CanRunCheckedMatches ? "Run checked tests matching the current filters" : "Run all tests matching the current filters";
     public bool CanRunCheckedMatches => CanRun && matches.Any(test => checkedTests.Contains(test.FullName));
     public bool CanRerun => !IsBusy && loadedAssembly == AssemblyPath && results.Values.Any(IsFailed);
@@ -395,20 +398,41 @@ internal sealed partial class Workspace : Bindable
             return false;
 
         var switching = !AssemblyPaths.Equals(loadedAssembly, path);
+        var replaceRun = switching || monitor.Version != assemblyMonitor?.Version;
         var saved = switching ? savedSelections.GetValueOrDefault(path) : null;
         var selection = saved ?? (switching && loadedAssembly is not null ? AssemblySelection.Empty : CurrentSelection());
         // The runner has exited. Results remain read-only until discovery releases the busy state.
-        var previousResults = switching ? null : results;
+        RunHistory.Snapshot? restored = null;
+        string? restoreError = null;
         var (newCatalog, explorer, counts) = await Task.Run(() =>
         {
             var tests = TestCatalog.Read(report);
             token.ThrowIfCancellationRequested();
             var categoryTotals = tests.SelectMany(test => test.Categories)
                 .CountBy(name => name, StringComparer.Ordinal).ToArray();
-            return (tests, BuildExplorer(tests, selection, previousResults, token), categoryTotals);
+            if (replaceRun)
+            {
+                try { restored = history.Load(path, monitor.Version, token); }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    restoreError = ex.Message;
+                }
+            }
+            try
+            {
+                return (tests, BuildExplorer(tests, selection, replaceRun ? restored?.Results : results, token), categoryTotals);
+            }
+            catch
+            {
+                restored?.Dispose();
+                throw;
+            }
         }, token);
+        if (token.IsCancellationRequested)
+            restored?.Dispose();
         token.ThrowIfCancellationRequested();
 
+        var selectedName = switching ? saved?.SelectedTest : SelectedTitle;
         if (switching)
         {
             selectionSaveDue = null;
@@ -420,12 +444,22 @@ internal sealed partial class Workspace : Bindable
             SetCategoryFilters(selection.MatchAll, selection.AdvancedRule, selection.Include, selection.Exclude);
             checkedTests.Clear();
             checkedTests.UnionWith(selection.CheckedTests);
-            results.Clear();
-            testOutput.Clear();
+        }
+        if (replaceRun)
+        {
+            SelectedNode = null;
+            lastRun?.Dispose();
+            storage.Dispose();
+            lastRun = restored?.Artifacts;
+            storage = restored?.Storage ?? new LogStorage();
+            runLog = restored?.Log ?? new LogRows(storage);
+            testOutput = restored?.Output ?? new(StringComparer.Ordinal);
+            results = restored?.Results ?? new(StringComparer.Ordinal);
+            failureCodes = restored?.Codes ?? new(StringComparer.Ordinal);
             startedTests.Clear();
-            failureCodes.Clear();
-            Progress.Clear();
-            Progress.SelectedTile = null;
+            Progress.FailuresOnly = false;
+            Progress.Restore(restored?.Tiles ?? [], restored?.Elapsed ?? TimeSpan.Zero);
+            Notify(nameof(RunOutput));
             RefreshSelectedDetails();
         }
         loadedAssembly = path;
@@ -441,7 +475,18 @@ internal sealed partial class Workspace : Bindable
         checkedTests.IntersectWith(catalog.Select(test => test.FullName));
         RefreshCategories();
         ShowExplorer(explorer);
+        if (selectedName is { Length: > 0 })
+        {
+            if (Progress.FindCase(selectedName) is { } tile)
+                SelectRunTile(tile);
+            else
+                SelectedNode = visibleTests.GetValueOrDefault(selectedName);
+        }
         Status = $"Discovered {catalog.Length:N0} test cases.";
+        if (restored != null)
+            Status += $" Last run: {Progress.Completed:N0} completed · {Progress.Failed:N0} failed";
+        if (restoreError != null)
+            Status += $" Could not restore last run: {restoreError}";
         SaveSettings(settings => settings with
         {
             RecentAssemblies = settings.RecentAssemblies.Prepend(path).Distinct(AssemblyPaths).Take(10).ToArray()
@@ -515,12 +560,16 @@ internal sealed partial class Workspace : Bindable
 
     private void SaveSelection()
     {
-        if (selectionSaveDue is null || loadedAssembly is not { } path)
+        if (loadedAssembly is not { } path)
             return;
         selectionSaveDue = null;
 
         var selection = new AssemblySelection(Search, MatchAll, AdvancedRule, CategoryNames(1), CategoryNames(2),
-            checkedTests.Order(StringComparer.Ordinal).ToArray()) { Favorites = favorites.Order(StringComparer.Ordinal).ToArray() };
+            checkedTests.Order(StringComparer.Ordinal).ToArray())
+        {
+            Favorites = favorites.Order(StringComparer.Ordinal).ToArray(),
+            SelectedTest = SelectedTitle
+        };
         SaveSettings(settings =>
         {
             var selections = new Dictionary<string, AssemblySelection>(settings.AssemblySelections, AssemblyPaths);
@@ -739,6 +788,23 @@ internal sealed partial class Workspace : Bindable
         artifacts.Complete(Status);
         if (artifacts.LogError is { } logError)
             Status += $" · Log capture incomplete: {logError}";
+        try
+        {
+            if (assemblyMonitor is { Changed: false, Version: { } version })
+            {
+                foreach (var rows in testOutput.Values)
+                    rows.Publish();
+                await Task.Run(() => history.SaveAsync(loadedAssembly, version, artifacts, Progress, failureCodes, runLog, testOutput));
+            }
+        }
+        catch (Exception ex)
+        {
+            Status += $" · Could not save last run: {ex.Message}";
+        }
+        finally
+        {
+            savingRun = false;
+        }
         RefreshControls();
     }
 
@@ -785,12 +851,15 @@ internal sealed partial class Workspace : Bindable
         using var stop = new CancellationTokenSource();
         operation = stop;
         IsDiscovering = names is null;
-        testOutput.Clear();
-        storage.Dispose();
-        storage = new LogStorage();
-        runLog = new LogRows(storage);
-        Notify(nameof(RunOutput));
-        RefreshSelectedOutput();
+        if (!IsDiscovering || lastRun is null)
+        {
+            testOutput.Clear();
+            storage.Dispose();
+            storage = new LogStorage();
+            runLog = new LogRows(storage);
+            Notify(nameof(RunOutput));
+            RefreshSelectedOutput();
+        }
         Status = names is null ? "Discovering tests…" : $"Running {names.Length:N0} cases…";
         RefreshControls();
         try
@@ -808,6 +877,7 @@ internal sealed partial class Workspace : Bindable
         }
         finally
         {
+            savingRun = names is not null;
             operation = null;
             IsDiscovering = false;
             RefreshLog();
@@ -1016,6 +1086,8 @@ internal sealed partial class Workspace : Bindable
 
     private void AppendLog(string text, string? id = null, bool trace = false)
     {
+        if (IsDiscovering && lastRun is not null)
+            return;
         // Runner events, stdout and stderr are read concurrently.
         lock (outputLock)
         {

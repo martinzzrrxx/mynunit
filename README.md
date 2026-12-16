@@ -59,7 +59,11 @@ Use **Export last run** on the top toolbar to save NUnit XML or the complete run
 
 ## Reopen or reload an assembly
 
-MyNUnit reopens the last assembly at startup. Use **Recent** to switch assemblies. Each assembly keeps its own search text, category filters, favorites, and checked tests. The app also remembers your theme, window size, and panel layout.
+MyNUnit reopens the last assembly at startup. Use **Recent** to switch assemblies. Each assembly keeps its own search text, category filters, favorites, checked tests, and selected test. The app also remembers your theme, window size, and panel layout.
+
+Switching back to the same build restores its last run, including progress, durations, failures, output, and available exports. Assemblies with the same file name in different folders have separate histories. Rebuilding an assembly keeps your selections and clears the old results from view.
+
+MyNUnit stores one compressed run per assembly path for up to ten recently run assemblies. These archives include test logs and may contain sensitive output. To remove them on Windows, close MyNUnit and delete the contents of `%LOCALAPPDATA%\MyNUnit\LastRuns`. Manually exported files and settings are stored separately.
 
 After a rebuild, click **Reload** in the red **Test Assembly changed** banner to refresh the test list. MyNUnit keeps your filters and any checked tests that still exist. Reloading does not start a run.
 

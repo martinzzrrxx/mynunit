@@ -11,6 +11,8 @@ internal sealed class RunProgress : Bindable
     private readonly Dictionary<string, RunTile> byId = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RunTile> byName = new(StringComparer.Ordinal);
     private readonly Stopwatch clock = new();
+    private TimeSpan restoredElapsed;
+    public TimeSpan Elapsed => restoredElapsed + clock.Elapsed;
     private int capacity = 1;
     private RunGroup[] groups = [];
     private RunGroup[]? failureGroups;
@@ -58,10 +60,11 @@ internal sealed class RunProgress : Bindable
     public bool HasOther => Other > 0;
     public int Total => tiles.Count;
     private double Percent => Total == 0 ? 0 : Math.Floor(1000d * Completed / Total) / 10;
-    public string Summary => $"{Completed:N0}/{Total:N0} · {Percent:0.#}% · {clock.Elapsed.TotalSeconds:0.0} s";
+    public string Summary => $"{Completed:N0}/{Total:N0} · {Percent:0.#}% · {Elapsed.TotalSeconds:0.0} s";
 
     public void Start(IEnumerable<string> names)
     {
+        restoredElapsed = default;
         clock.Restart();
         SetCases(names.Select(name => new RunTile(name, name)));
     }
@@ -80,7 +83,15 @@ internal sealed class RunProgress : Bindable
         byName.Clear();
         Completed = Passed = Failed = Skipped = 0;
         foreach (var tile in cases)
+        {
             Add(tile);
+            if (tile.Result is null)
+                continue;
+            Completed++;
+            CountOutcome(tile.Outcome, 1);
+            if (tile.Outcome == "Failed")
+                failures.Add(tile);
+        }
         Regroup();
         NotifyCounts();
     }
@@ -201,8 +212,16 @@ internal sealed class RunProgress : Bindable
 
     public void Clear()
     {
+        restoredElapsed = default;
         clock.Reset();
         SetCases([]);
+    }
+
+    public void Restore(RunTile[] saved, TimeSpan elapsed)
+    {
+        clock.Reset();
+        restoredElapsed = elapsed;
+        SetCases(saved);
     }
 
     public void FitWidth(double width)

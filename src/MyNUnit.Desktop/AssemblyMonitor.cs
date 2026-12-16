@@ -10,6 +10,8 @@ internal sealed class AssemblyMonitor(string path)
     private bool checking;
 
     public bool Changed { get; private set; }
+    public string? Version => baseline is { } stamp
+        ? $"{stamp.Written.Ticks}-{stamp.Created.Ticks}-{stamp.Length}" : null;
 
     public async Task CheckAsync()
     {
