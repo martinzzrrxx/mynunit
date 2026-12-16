@@ -11,7 +11,7 @@ public sealed partial class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new MainWindow(new Workspace(), desktop.Args?.FirstOrDefault());
+            desktop.MainWindow = new MainWindow(new Workspace(), desktop.Args?.FirstOrDefault(), AppUpdates.ForInstallation());
 
         base.OnFrameworkInitializationCompleted();
     }

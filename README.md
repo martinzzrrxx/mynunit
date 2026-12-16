@@ -4,8 +4,8 @@ MyNUnit is a desktop runner for NUnit tests. Open a compiled test assembly, choo
 
 ## Get started on Windows
 
-1. Download the **Windows x64 self-contained ZIP** from [GitHub Releases](https://github.com/martinzzrrxx/mynunit/releases/latest).
-2. Extract the entire archive and launch `MyNUnit.Desktop.exe`. Keep the `Runner` and `LegacyRunner` folders beside the executable.
+1. Open [GitHub Releases](https://github.com/martinzzrrxx/mynunit/releases/latest) and download **MyNUnit-Setup.exe** for Windows x64 when available.
+2. Run the installer and open **MyNUnit** from the Start menu. For a portable copy or an older release, extract the entire self-contained ZIP and launch `MyNUnit.Desktop.exe`. Keep both runner folders beside the executable.
 3. Click **Browse…** and select your test DLL from its build output folder. Keep `nunit.framework.dll` and the other test dependencies in that folder.
 4. Once discovery finishes, check a test or group in **Test Explorer** and click **▶ Run**.
 
@@ -15,6 +15,12 @@ The desktop app includes its own .NET 10 runtime. Tests run in a separate proces
 | --- | --- |
 | NUnit 3 targeting .NET 6 or later | A .NET runtime compatible with the test assembly and its dependencies |
 | NUnit 2.6.4 targeting .NET Framework 4.8 | .NET Framework 4.8 on Windows |
+
+## Update MyNUnit
+
+The installed Windows app checks GitHub Releases at startup. Click **Check for updates** in the status bar to check again. When an update is available, click **Update to v…** to download it. Choose **Restart & update** when you are ready. Restart is disabled during discovery and test runs. Save any results or logs you need before restarting.
+
+The portable ZIP uses manual updates. To switch to in-app updates, close the portable app and run the installer once. Both editions use the same settings at `%LOCALAPPDATA%\MyNUnit\settings.json`. The installer uses a separate directory. Only the updater needs the release JSON and `.nupkg` files.
 
 ## Choose what to run
 

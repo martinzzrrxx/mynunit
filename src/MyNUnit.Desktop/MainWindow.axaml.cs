@@ -15,11 +15,25 @@ internal sealed partial class MainWindow : Window
     private Size normalWindowSize;
     private bool restoreMaximized;
 
-    public MainWindow(Workspace workspace, string? assembly)
+    private readonly AppUpdates? updates;
+
+    public MainWindow(Workspace workspace, string? assembly, AppUpdates? updates = null)
     {
         this.workspace = workspace;
         InitializeComponent();
         DataContext = workspace;
+        this.updates = updates;
+        if (updates is not null)
+        {
+            updates.Changed += RefreshUpdateButton;
+            workspace.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(Workspace.IsBusy))
+                    RefreshUpdateButton();
+            };
+            Opened += async (_, _) => await updates.CheckAsync(automatic: true);
+            Closed += (_, _) => updates.Cancel();
+        }
         AddHandler(KeyDownEvent, (_, e) =>
         {
             if (e.Key == Key.F && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && workspace.CanEdit)
@@ -53,6 +67,31 @@ internal sealed partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(startupAssembly))
             Opened += async (_, _) => await OpenAssemblyAsync(startupAssembly);
         Closed += (_, _) => workspace.Close();
+    }
+
+    private void RefreshUpdateButton()
+    {
+        if (updates is null)
+            return;
+        UpdateButton.IsVisible = true;
+        UpdateButton.Content = updates.Label;
+        UpdateButton.IsEnabled = updates.CanAct(workspace.IsBusy);
+        ToolTip.SetTip(UpdateButton, updates.Hint);
+    }
+
+    private async void UpdateClicked(object? sender, RoutedEventArgs e)
+    {
+        if (updates is null || !updates.CanAct(workspace.IsBusy))
+            return;
+        if (updates.Ready)
+        {
+            if (updates.ScheduleRestart(workspace.IsBusy))
+                Close();
+        }
+        else if (updates.Available)
+            await updates.DownloadAsync();
+        else
+            await updates.CheckAsync(automatic: false);
     }
 
     private void RestoreWindowLayout(WindowLayout? layout)

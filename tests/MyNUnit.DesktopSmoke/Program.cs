@@ -11,10 +11,22 @@ using Avalonia.VisualTree;
 using MyNUnit.Desktop;
 using System.Text;
 using System.Xml.Linq;
+using System.IO.Compression;
+using Velopack;
+using Velopack.Locators;
+using Velopack.Sources;
+
+if (args is ["--verify-update", var baselinePath, var feedPath])
+{
+    await VerifyUpdate(baselinePath, feedPath);
+    return;
+}
 
 if (args.Length is < 1 or > 2 || args is ["--discover"])
     throw new ArgumentException("Specify the modern sample DLL and, on Windows, the optional legacy sample DLL. Use --discover <DLL> for discovery only.");
 
+if (OperatingSystem.IsWindows())
+    VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 await using var session = HeadlessUnitTestSession.StartNew(typeof(SmokeAppBuilder));
 await session.Dispatch<int>(async () =>
@@ -105,6 +117,8 @@ await session.Dispatch<int>(async () =>
             return 0;
         }
         VerifyTheme();
+        if (OperatingSystem.IsWindows())
+            await VerifyUpdateControls();
         VerifyMappedSource();
         await VerifyProcessUsage();
         await VerifySuite(args[0], "WritesAllOutput", "FailsWithSourceLocation", "sample failure",
@@ -133,6 +147,38 @@ await session.Dispatch<int>(async () =>
         settingsDirectory.Delete();
     }
     return 0;
+
+    async Task VerifyUpdateControls()
+    {
+        Require(AppUpdates.ForInstallation() is null && !window.FindControl<Button>("UpdateButton")!.IsVisible,
+            "A loose build should not offer installed updates.");
+        var folder = Directory.CreateTempSubdirectory("mynunit-feed-");
+        var store = new SettingsStore(Path.Combine(folder.FullName, "settings.json"));
+        var model = new Workspace(store);
+        var feed = folder.CreateSubdirectory("feed");
+        var cache = folder.CreateSubdirectory("cache");
+        var locator = new TestVelopackLocator("MyNUnit.Desktop", "1.0.0", cache.FullName);
+        var updates = new AppUpdates(new UpdateManager(new SimpleFileSource(feed), locator: locator));
+        var host = new MainWindow(model, null, updates);
+        try
+        {
+            File.WriteAllText(Path.Combine(feed.FullName, "releases.win.json"), """{"Assets":[]}""");
+            host.Show();
+            var button = host.FindControl<Button>("UpdateButton")!;
+            while (!button.IsVisible || !button.IsEnabled)
+                await Task.Delay(20, timeout.Token);
+            Require(Equals(button.Content, "Check for updates"), "Automatic checks should stay quiet.");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            while (!button.IsEnabled)
+                await Task.Delay(20, timeout.Token);
+            Require(Equals(button.Content, "Up to date"), $"Manual update check failed. {updates.Hint}");
+        }
+        finally
+        {
+            host.Close();
+            folder.Delete(recursive: true);
+        }
+    }
 
     void VerifyMappedSource()
     {
@@ -1136,6 +1182,55 @@ static void VerifyProgressGroups()
         var result = new XElement(discovered[index]);
         result.SetAttributeValue("result", outcome);
         return result;
+    }
+}
+
+static async Task VerifyUpdate(string baselinePath, string feedPath)
+{
+    var root = Directory.CreateTempSubdirectory("mynunit-updates-");
+    try
+    {
+        var cache = root.CreateSubdirectory("packages");
+        var feed = root.CreateSubdirectory("feed");
+        var previous = VelopackAsset.FromNupkgNoChecksum(baselinePath);
+        File.Copy(baselinePath, Path.Combine(cache.FullName, Path.GetFileName(baselinePath)));
+        var updater = Path.Combine(root.FullName, "Update.exe");
+        using (var package = ZipFile.OpenRead(baselinePath))
+            package.GetEntry("lib/app/Squirrel.exe")!.ExtractToFile(updater);
+
+        // Omit the full package so silent fallback cannot mask a broken delta.
+        foreach (var file in new DirectoryInfo(feedPath).GetFiles()
+            .Where(f => f.Name == "releases.win.json" || f.Name.EndsWith("-delta.nupkg")))
+            file.CopyTo(Path.Combine(feed.FullName, file.Name));
+        var locator = new TestVelopackLocator(previous.PackageId, previous.Version.ToString(), cache.FullName,
+            root.FullName, root.FullName, updater, "win", localPackage: previous);
+        var manager = new UpdateManager(new SimpleFileSource(feed), locator: locator);
+        var updates = new AppUpdates(manager);
+        await updates.CheckAsync(automatic: true);
+        Require(updates.Available && !updates.Ready, $"Update discovery failed. {updates.Label} {updates.Hint}");
+        await updates.DownloadAsync();
+        Require(updates.Ready && !updates.CanAct(testing: true) && updates.CanAct(testing: false),
+            $"Update staging or restart guard failed. {updates.Label} {updates.Hint}");
+        var next = VelopackAsset.FromNupkgNoChecksum(cache.GetFiles("*-full.nupkg")
+            .Single(f => f.Name != Path.GetFileName(baselinePath)).FullName);
+        var restarted = new TestVelopackLocator(previous.PackageId, previous.Version.ToString(), cache.FullName,
+            root.FullName, root.FullName, updater, "win", localPackage: next);
+        var resumed = new AppUpdates(new UpdateManager(new SimpleFileSource(feed), locator: restarted));
+        await resumed.CheckAsync(automatic: true);
+        Require(resumed.Ready, "A downloaded update was lost after restart.");
+        using var actual = ZipFile.OpenRead(Path.Combine(cache.FullName, next.FileName));
+        using var expected = ZipFile.OpenRead(Path.Combine(feedPath, next.FileName));
+        foreach (var entry in expected.Entries.Where(e => e.FullName.StartsWith("lib/app/")))
+        {
+            var staged = actual.GetEntry(entry.FullName);
+            Require(staged != null && staged.Length == entry.Length && staged.Crc32 == entry.Crc32,
+                $"Staged file mismatch: {entry.FullName}");
+        }
+        Console.WriteLine($"Verified delta update {previous.Version} -> {next.Version} and restart guard.");
+    }
+    finally
+    {
+        root.Delete(recursive: true);
     }
 }
 

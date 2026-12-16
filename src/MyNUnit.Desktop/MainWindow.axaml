@@ -497,8 +497,12 @@
             <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10">
                 <Ellipse Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Center" Fill="{DynamicResource SuccessText}" IsVisible="{Binding CanEdit}" />
                 <Ellipse Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Center" Fill="{DynamicResource ActiveText}" IsVisible="{Binding IsBusy}" />
-                <TextBlock Margin="14,0,0,0" Classes="muted" Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}"
-                           FontSize="11" VerticalAlignment="Center" />
+                <DockPanel Margin="14,0,0,0">
+                    <Button x:Name="UpdateButton" DockPanel.Dock="Right" Classes="flat link" FontSize="11"
+                            IsVisible="False" Click="UpdateClicked" VerticalAlignment="Center" />
+                    <TextBlock Classes="muted" Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}"
+                               FontSize="11" VerticalAlignment="Center" />
+                </DockPanel>
                 <TextBlock Grid.Column="1" Classes="muted" Text="{Binding RunnerRuntime}"
                            ToolTip.Tip="{Binding LoadedAssemblyPath}" TextTrimming="CharacterEllipsis"
                            MaxWidth="300" FontSize="11" VerticalAlignment="Center" />
