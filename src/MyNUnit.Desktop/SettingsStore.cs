@@ -8,8 +8,26 @@ internal sealed record AssemblySelection(string Search, bool MatchAll, string Ad
     string[] Include, string[] Exclude, string[] CheckedTests)
 {
     public string[] Favorites { get; init; } = [];
+    public string[] CheckedGroups { get; init; } = [];
     public string? SelectedTest { get; init; }
     public static AssemblySelection Empty { get; } = new("", false, "", [], [], []);
+
+    public AssemblySelection ResolveGroups(TestCase[] catalog)
+    {
+        if (CheckedGroups.Length == 0)
+            return this;
+        var requested = CheckedGroups.ToHashSet(StringComparer.Ordinal);
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        var names = CheckedTests.ToHashSet(StringComparer.Ordinal);
+        foreach (var test in catalog)
+            foreach (var group in test.Groups)
+                if (requested.Contains(group.Path))
+                {
+                    found.Add(group.Path);
+                    names.Add(test.FullName);
+                }
+        return this with { CheckedGroups = found.ToArray(), CheckedTests = names.ToArray() };
+    }
 }
 
 internal sealed record WindowLayout(double Width, double Height, bool Maximized,

@@ -258,7 +258,9 @@ await session.Dispatch<int>(async () =>
             Require(firstXml.ToArray().SequenceEqual(restoredXml.ToArray()), "Last-run XML changed after switching.");
             model.Search = "Writes";
             var selected = FindCases(model.TestTree).First();
-            selected.IsChecked = true;
+            model.CheckGroup(selected.Parent!);
+            Require(selected.Parent!.CheckState == true && selected.Parent.TestCount == 2,
+                "The parameterized group was not fully checked before reload.");
             var tree = model.TestTree;
             var reload = host.FindControl<Button>("ReloadAssemblyButton")!;
             var stamp = File.GetLastWriteTimeUtc(copy).AddMinutes(1);
@@ -283,6 +285,7 @@ await session.Dispatch<int>(async () =>
                 "Failed reload should retain the current tree and offer a retry.");
 
             File.Copy(args[0], copy + ".tmp");
+            File.WriteAllText(copy + ".extra-case", "");
             File.SetLastWriteTimeUtc(copy + ".tmp", stamp.AddMinutes(1));
             File.Move(copy + ".tmp", copy, true);
             Tap(host, reload, new Point(8, 8));
@@ -291,8 +294,22 @@ await session.Dispatch<int>(async () =>
             Require(!model.ShowAssemblyChange && !ReferenceEquals(tree, model.TestTree) && model.CanRun &&
                 !model.Progress.IsVisible && !model.CanRerun && !model.CanExportRun &&
                 model.Search == "Writes" && model.IncludedCount == 1 &&
-                FindCases(model.TestTree).Any(t => t.IsChecked && t.Name == selected.Name),
+                FindCases(model.TestTree).Count() == 3 && FindCases(model.TestTree).All(t => t.IsChecked) &&
+                FindCases(model.TestTree).Single(t => t.Name == "WritesAllOutput(3)").Parent!.CheckState == true,
                 $"Reload did not preserve test selection. {model.Status}");
+            var added = FindCases(model.TestTree).Single(t => t.Name == "WritesAllOutput(3)");
+            added.IsChecked = false;
+            await model.DiscoverAsync();
+            Require(FindCases(model.TestTree).Count(t => t.IsChecked) == 2 &&
+                !FindCases(model.TestTree).Single(t => t.Name == added.Name).IsChecked,
+                "Reload overwrote a manual exception to a checked group.");
+            File.Delete(copy + ".extra-case");
+            await model.DiscoverAsync();
+            Require(FindCases(model.TestTree).Count(t => t.IsChecked) == 2, "Lost individual selections.");
+            File.WriteAllText(copy + ".extra-case", "");
+            await model.DiscoverAsync();
+            Require(!FindCases(model.TestTree).Single(t => t.Name == added.Name).IsChecked,
+                "Individually checked tests were promoted to an entire group.");
         }
         finally
         {

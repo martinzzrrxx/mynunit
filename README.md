@@ -26,6 +26,8 @@ The portable ZIP uses manual updates. To switch to in-app updates, close the por
 
 Use **Search tests** to narrow the tree. Check a group to select all matching tests in that group, or right-click a test or group to run it directly.
 
+When you check a whole group, **Reload** also selects new tests added to that group. Checking tests individually, unchecking a member, or checking only a filtered subset keeps the selection limited to specific tests.
+
 **Run uses the checked tests that match the current filters.** If none of the matching tests are checked, it runs **all matching tests**. Hover over the button to check the scope before starting.
 
 During discovery or execution, the Run button changes to **Stop**. Use **Rerun failed** to retry failures from the last run.

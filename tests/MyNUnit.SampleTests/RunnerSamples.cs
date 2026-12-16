@@ -9,8 +9,16 @@ namespace MyNUnit.SampleTests;
 [Parallelizable(ParallelScope.All)]
 public sealed class RunnerSamples
 {
-    [TestCase(1)]
-    [TestCase(2)]
+    private static IEnumerable<int> OutputCases()
+    {
+        yield return 1;
+        yield return 2;
+        // The reload smoke test changes discovery only in its temporary copy.
+        if (File.Exists(typeof(RunnerSamples).Assembly.Location + ".extra-case"))
+            yield return 3;
+    }
+
+    [TestCaseSource(nameof(OutputCases))]
     [Category("Network")]
     public async Task WritesAllOutput(int value)
     {

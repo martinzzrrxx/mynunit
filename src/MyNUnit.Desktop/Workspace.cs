@@ -15,6 +15,7 @@ internal sealed partial class Workspace : Bindable
     private static readonly StringComparer AssemblyPaths = OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly HashSet<string> checkedTests = new(StringComparer.Ordinal);
+    private readonly HashSet<string> checkedGroups = new(StringComparer.Ordinal);
     private Dictionary<string, XElement> results = new(StringComparer.Ordinal);
     private Dictionary<string, LogRows> testOutput = new(StringComparer.Ordinal);
     private Dictionary<string, RunnerErrorCode> failureCodes = new(StringComparer.Ordinal);
@@ -421,6 +422,7 @@ internal sealed partial class Workspace : Bindable
         {
             var tests = TestCatalog.Read(report);
             token.ThrowIfCancellationRequested();
+            selection = selection.ResolveGroups(tests);
             var categoryTotals = tests.SelectMany(test => test.Categories)
                 .CountBy(name => name, StringComparer.Ordinal).ToArray();
             if (replaceRun)
@@ -455,9 +457,11 @@ internal sealed partial class Workspace : Bindable
             CategoryTab = 0;
             Set(ref search, selection.Search, nameof(Search));
             SetCategoryFilters(selection.MatchAll, selection.AdvancedRule, selection.Include, selection.Exclude);
-            checkedTests.Clear();
-            checkedTests.UnionWith(selection.CheckedTests);
         }
+        checkedGroups.Clear();
+        checkedGroups.UnionWith(selection.CheckedGroups);
+        checkedTests.Clear();
+        checkedTests.UnionWith(selection.CheckedTests);
         if (replaceRun)
         {
             SelectedNode = null;
@@ -582,6 +586,7 @@ internal sealed partial class Workspace : Bindable
             checkedTests.Order(StringComparer.Ordinal).ToArray())
         {
             Favorites = favorites.Order(StringComparer.Ordinal).ToArray(),
+            CheckedGroups = checkedGroups.Order(StringComparer.Ordinal).ToArray(),
             SelectedTest = SelectedTitle
         };
         SaveSettings(settings =>
@@ -969,7 +974,11 @@ internal sealed partial class Workspace : Bindable
         updatingGroup = true;
         try
         {
-            group.CheckDescendants(group.CheckState != true);
+            var check = group.CheckState != true;
+            group.CheckDescendants(check);
+            // A filtered subset must never silently select hidden tests on reload.
+            if (check && group.Group is { } suite && suite.CaseCount == group.TestCount)
+                checkedGroups.Add(suite.Path);
         }
         finally
         {
@@ -979,7 +988,10 @@ internal sealed partial class Workspace : Bindable
     }
 
     private AssemblySelection CurrentSelection() =>
-        new(Search, MatchAll, AdvancedRule, CategoryNames(1), CategoryNames(2), checkedTests.ToArray());
+        new(Search, MatchAll, AdvancedRule, CategoryNames(1), CategoryNames(2), checkedTests.ToArray())
+        {
+            CheckedGroups = checkedGroups.ToArray()
+        };
 
     private void RefreshOutcomeFilter()
     {
@@ -1037,7 +1049,7 @@ internal sealed partial class Workspace : Bindable
         }
 
         var roots = new List<TestNode>();
-        var groups = new Dictionary<string, TestNode>(StringComparer.Ordinal);
+        var groups = new Dictionary<TestGroup, TestNode>();
         var revealMatches = outcomeFilter != OutcomeFilter.All || (query.Length > 0 && filtered.Length <= 150);
         var leaves = new Dictionary<string, TestNode>(filtered.Length, StringComparer.Ordinal);
         foreach (var test in filtered)
@@ -1048,11 +1060,11 @@ internal sealed partial class Workspace : Bindable
             var isChecked = selected.Contains(test.FullName);
             foreach (var group in test.Groups)
             {
-                if (!groups.TryGetValue(group.Path, out var node))
+                if (!groups.TryGetValue(group, out var node))
                 {
-                    node = new TestNode(group.Name, parent: parent) { IsExpanded = siblings == roots || revealMatches };
+                    node = new TestNode(group.Name, parent: parent) { Group = group, IsExpanded = siblings == roots || revealMatches };
                     siblings.Add(node);
-                    groups.Add(group.Path, node);
+                    groups.Add(group, node);
                 }
                 parent = node;
                 node.AddCase(isChecked);
@@ -1063,7 +1075,11 @@ internal sealed partial class Workspace : Bindable
                 if (value)
                     checkedTests.Add(test.FullName);
                 else
+                {
                     checkedTests.Remove(test.FullName);
+                    foreach (var ancestor in test.Groups)
+                        checkedGroups.Remove(ancestor.Path);
+                }
                 ScheduleSelectionSave();
                 if (!updatingGroup)
                     RefreshControls();
@@ -1193,6 +1209,7 @@ internal sealed class TestNode(string name, TestCase? test = null, bool selected
     private string duration = "";
     public string Name { get; } = name;
     public TestCase? Case { get; } = test;
+    public TestGroup? Group { get; init; }
     public TestNode? Parent => parent;
     public int Depth { get; } = (parent?.Depth ?? -1) + 1;
     public Avalonia.Thickness Indent => new(Depth * 16, 0, 0, 0);
