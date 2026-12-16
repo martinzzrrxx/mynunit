@@ -6,7 +6,9 @@
 .EXAMPLE
 pwsh -File ./Publish.ps1 0.1.1
 .EXAMPLE
-pwsh -File ./Publish.ps1 0.1.1 -Publish -Notes '改进测试树和失败详情。'
+pwsh -File ./Publish.ps1 0.1.1 -Publish -Notes 'Improved the test tree and failure details.'
+.PARAMETER Notes
+GitHub Release 页面仅使用英文，请提供英文更新说明。
 .DESCRIPTION
 需要 Windows、Git、.NET 10 或更高版本 SDK、.NET 6 运行时及 .NET Framework 4.8。
 默认在 artifacts/releases 下生成安装包、便携 ZIP 和更新文件。首次运行自动安装项目指定版本的 vpk。
@@ -26,6 +28,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Publish -and $Notes -match '\p{IsCJKUnifiedIdeographs}') {
+    throw 'GitHub release notes must be in English. Translate the text supplied to -Notes before publishing.'
+}
 if (!$IsWindows) { throw '请在 Windows 上运行此脚本。' }
 $Version = $Version.TrimStart('v','V')
 $tag = "v$Version"
@@ -202,15 +207,17 @@ try {
     $description = @"
 $Notes
 
-### Windows x64 安装
+### Installation on Windows x64
 
-推荐下载 [$setupName](https://github.com/$repo/releases/download/$tag/$setupName)，安装后可在应用内更新。旧版 ZIP 用户首次升级需运行安装程序。便携版用户可下载 **$assetName** 并完整解压。无需手动下载 JSON 或 nupkg 文件。
+- **Installer (recommended)** — Download and run [$setupName](https://github.com/$repo/releases/download/$tag/$setupName) to enable in-app updates. If you use an older ZIP release, run the installer once to switch to in-app updates.
+- **Portable version** — Download **$assetName** and extract the entire archive.
 
-应用内置 .NET 10。现代 .NET 测试需要安装测试程序集对应的运行时，旧版 NUnit 2 测试需要 .NET Framework 4.8。
+You can skip the JSON and .nupkg files. MyNUnit includes .NET 10. To run modern .NET tests, install the runtime targeted by your test assembly. Legacy NUnit 2 tests require .NET Framework 4.8.
 
-安装包 SHA-256 $($hashes[$setupName])
+### SHA-256 checksums
 
-便携版 SHA-256 $($hashes[$assetName])
+- Installer — $($hashes[$setupName])
+- Portable ZIP — $($hashes[$assetName])
 "@
     if (!$existing) {
         $existing = Invoke-ReleaseApi 'releases' POST @{
@@ -225,7 +232,7 @@ $Notes
             throw "附件 $name 校验失败，请检查草稿 https://github.com/$repo/releases 。"
         }
     }
-    $release = Invoke-ReleaseApi "releases/$id" PATCH @{body=$description.Trim(); draft=$false; prerelease=$false}
+    $release = Invoke-ReleaseApi "releases/$id" PATCH @{name="MyNUnit $tag · Windows x64"; body=$description.Trim(); draft=$false; prerelease=$false}
     if ($release.draft -or $release.tag_name -ne $tag) { throw '请检查 GitHub 发布状态。' }
     Write-Host "已发布 $($release.html_url)"
     Write-Host ($release.assets | Where-Object name -eq $setupName).browser_download_url
