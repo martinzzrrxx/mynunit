@@ -49,6 +49,9 @@ internal sealed partial class MainWindow : Window
                 e.GetCurrentPoint(StackFrames).Properties.IsLeftButtonPressed)
                 StackFrames.SelectedItem = frame;
         }, RoutingStrategies.Tunnel);
+        // Listen on the whole row, including the indentation outside the item template.
+        Tests.AddHandler(PointerPressedEvent, BeginGroupClick, RoutingStrategies.Tunnel);
+        Tests.AddHandler(PointerReleasedEvent, EndGroupClick, RoutingStrategies.Tunnel);
         InitializeProgress();
         RestoreWindowLayout(workspace.WindowLayout);
         normalWindowSize = new Size(Width, Height);
@@ -196,15 +199,34 @@ internal sealed partial class MainWindow : Window
             workspace.CheckGroup(group);
     }
 
-    private void ToggleTestGroup(object? sender, TappedEventArgs e)
+    private (IPointer Pointer, TestNode Group, Point Position)? groupPress;
+
+    private static TestNode? GroupAt(Visual? source)
     {
-        if ((e.Source as Control)?.FindAncestorOfType<CheckBox>(includeSelf: true) is not null)
+        if (source is null || source.FindAncestorOfType<CheckBox>(includeSelf: true) is not null)
+            return null;
+        return source.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext
+            is TestNode { IsTest: false } group ? group : null;
+    }
+
+    private void BeginGroupClick(object? sender, PointerPressedEventArgs e)
+    {
+        groupPress = null;
+        if (e.GetCurrentPoint(Tests).Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed &&
+            GroupAt(e.Source as Visual) is { } group)
+            groupPress = (e.Pointer, group, e.GetPosition(Tests));
+    }
+
+    private void EndGroupClick(object? sender, PointerReleasedEventArgs e)
+    {
+        if (groupPress is not { } press || press.Pointer != e.Pointer)
             return;
-        if (sender is Control { DataContext: TestNode { IsTest: false } group })
-        {
-            workspace.ToggleGroup(group);
-            e.Handled = true;
-        }
+        groupPress = null;
+        var position = e.GetPosition(Tests);
+        // The list may capture the pointer. Hit-test the actual release position before toggling.
+        if (e.InitialPressMouseButton == MouseButton.Left && ((Vector)(position - press.Position)).Length <= 10 &&
+            GroupAt(Tests.InputHitTest(position) as Visual) == press.Group)
+            workspace.ToggleGroup(press.Group);
     }
 
     private void NavigateTestGroup(object? sender, KeyEventArgs e)

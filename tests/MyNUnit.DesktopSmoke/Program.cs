@@ -469,8 +469,33 @@ await session.Dispatch<int>(async () =>
             root.Children.All(child => !child.IsExpanded), "Only the first tree level should expand by default.");
         ClickTreeRow(root);
         Require(!root.IsExpanded, "Clicking an expanded group did not collapse it.");
+        ClickTreeRow(root);
+        Require(root.IsExpanded, "Clicking the same label twice did not reopen the group.");
+        var rootRow = (ListBoxItem)tree.ContainerFromItem(root)!;
+        Tap(window, rootRow, new Point(100, 1));
+        Require(!root.IsExpanded, "The top edge of the group row was not clickable.");
         ClickTreeRow(root, 20);
-        Require(root.IsExpanded, "Clicking a collapsed group did not expand it.");
+        Require(root.IsExpanded, "The group did not reopen after clicking the edge.");
+        var pressPoint = TreeLabelPoint(root, 10);
+        window.MouseDown(pressPoint, MouseButton.Left);
+        window.MouseMove(pressPoint + new Vector(6, 0));
+        window.MouseUp(pressPoint + new Vector(6, 0), MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        Require(!root.IsExpanded, "Slight pointer movement prevented a group click.");
+        ClickTreeRow(root);
+        Require(root.IsExpanded, "The group did not reopen after a moving click.");
+        var boundary = rootRow.TranslatePoint(new Point(80, rootRow.Bounds.Height - 2), window)!.Value;
+        window.MouseDown(boundary, MouseButton.Left);
+        window.MouseMove(boundary + new Vector(0, 5));
+        window.MouseUp(boundary + new Vector(0, 5), MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        Require(root.IsExpanded, "Releasing over the next row toggled the original group.");
+        var nested = root.Children.First(child => !child.IsTest);
+        var nestedRow = (ListBoxItem)tree.ContainerFromItem(nested)!;
+        Tap(window, nestedRow, new Point(8, nestedRow.Bounds.Height / 2));
+        Require(nested.IsExpanded, "Clicking the indentation did not expand the group.");
+        Tap(window, nestedRow, new Point(8, nestedRow.Bounds.Height / 2));
+        Require(!nested.IsExpanded, "Clicking the indentation again did not collapse the group.");
         for (var branch = root; !branch.Children.Contains(selected);)
         {
             branch = branch.Children.Single(child => FindCases([child]).Contains(selected));

@@ -238,7 +238,7 @@
                             </ListBox.Styles>
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="local:TestNode">
-                                    <Grid Margin="{Binding Indent}" ColumnDefinitions="12,Auto,Auto,*,Auto" ColumnSpacing="6" Background="Transparent" Tapped="ToggleTestGroup"
+                                    <Grid Margin="{Binding Indent}" ColumnDefinitions="12,Auto,Auto,*,Auto" ColumnSpacing="6" Background="Transparent"
                                           Classes.passed="{Binding AllPassed}" Classes.failed="{Binding HasFailures}">
                                         <PathIcon Width="9" Height="9" Data="M 2,0 L 7,5 L 2,10 L 0.6,8.6 L 4.2,5 L 0.6,1.4 Z"
                                                   IsVisible="{Binding !IsTest}" Classes.expanded="{Binding IsExpanded}">
