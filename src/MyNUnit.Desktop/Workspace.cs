@@ -48,6 +48,9 @@ internal sealed partial class Workspace : Bindable
     private string advancedRule = "";
     private TestNode? selectedNode;
     private TestNode? outsideFilter;
+    private bool outcomeFilterDirty;
+    private string? hiddenSelection;
+    public bool NoMatchingResults => Progress.IsFiltered && matches.Length == 0 && outsideFilter is null;
     private string status = "Open a test assembly to discover its tests.";
     private string filterError = "";
 
@@ -74,11 +77,18 @@ internal sealed partial class Workspace : Bindable
             Status = $"Could not read settings. {exception.Message}";
         }
         Usage.Sample();
+        Progress.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName == nameof(RunProgress.Filter) && !IsDiscovering)
+                RefreshOutcomeFilter();
+        };
         refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
         refreshTimer.Tick += async (_, _) =>
         {
             RefreshLog();
             Progress.Tick();
+            if (outcomeFilterDirty)
+                RefreshOutcomeFilter();
             Usage.Sample();
             if (loadedAssembly is not null && selectionSaveDue <= DateTime.UtcNow)
                 SaveSelection();
@@ -263,6 +273,7 @@ internal sealed partial class Workspace : Bindable
                     ExplorerRows.Remove(outsideFilter);
                 node = outsideFilter = new TestNode(test.Name, test) { OutsideFilter = true, Outcome = tile.Outcome };
                 ExplorerRows.Add(node);
+                Notify(nameof(NoMatchingResults));
             }
         }
         else
@@ -289,6 +300,7 @@ internal sealed partial class Workspace : Bindable
         {
             ExplorerRows.Remove(outsideFilter);
             outsideFilter = null;
+            Notify(nameof(NoMatchingResults));
         }
     }
 
@@ -399,6 +411,7 @@ internal sealed partial class Workspace : Bindable
 
         var switching = !AssemblyPaths.Equals(loadedAssembly, path);
         var replaceRun = switching || monitor.Version != assemblyMonitor?.Version;
+        var outcomeFilter = replaceRun ? OutcomeFilter.All : Progress.Filter;
         var saved = switching ? savedSelections.GetValueOrDefault(path) : null;
         var selection = saved ?? (switching && loadedAssembly is not null ? AssemblySelection.Empty : CurrentSelection());
         // The runner has exited. Results remain read-only until discovery releases the busy state.
@@ -420,7 +433,7 @@ internal sealed partial class Workspace : Bindable
             }
             try
             {
-                return (tests, BuildExplorer(tests, selection, replaceRun ? restored?.Results : results, token), categoryTotals);
+                return (tests, BuildExplorer(tests, selection, replaceRun ? restored?.Results : results, token, outcomeFilter), categoryTotals);
             }
             catch
             {
@@ -457,7 +470,8 @@ internal sealed partial class Workspace : Bindable
             results = restored?.Results ?? new(StringComparer.Ordinal);
             failureCodes = restored?.Codes ?? new(StringComparer.Ordinal);
             startedTests.Clear();
-            Progress.FailuresOnly = false;
+            Progress.Filter = OutcomeFilter.All;
+            hiddenSelection = null;
             Progress.Restore(restored?.Tiles ?? [], restored?.Elapsed ?? TimeSpan.Zero);
             Notify(nameof(RunOutput));
             RefreshSelectedDetails();
@@ -477,7 +491,7 @@ internal sealed partial class Workspace : Bindable
         ShowExplorer(explorer);
         if (selectedName is { Length: > 0 })
         {
-            if (Progress.FindCase(selectedName) is { } tile)
+            if (Progress.FindCase(selectedName) is { } tile && Progress.Filter.Matches(tile.Result))
                 SelectRunTile(tile);
             else
                 SelectedNode = visibleTests.GetValueOrDefault(selectedName);
@@ -706,6 +720,8 @@ internal sealed partial class Workspace : Bindable
         Progress.Start(names);
         SyncProgressSelection();
         results.Clear();
+        if (Progress.IsFiltered)
+            RefreshOutcomeFilter();
         startedTests.Clear();
         failureCodes.Clear();
         foreach (var node in visibleTests.Values)
@@ -776,6 +792,8 @@ internal sealed partial class Workspace : Bindable
         var completed = await ExecuteAsync(names, token => RunAssemblyAsync(loadedAssembly, names, HandleRunEvent, token));
         var unfinishedOutcome = Status.StartsWith("Stopped", StringComparison.Ordinal) ? "Stopped" : "Interrupted";
         Progress.Finish(unfinishedOutcome);
+        if (outcomeFilterDirty)
+            RefreshOutcomeFilter();
         foreach (var node in visibleTests.Values.Where(node => node.Outcome == "Running"))
             node.Outcome = unfinishedOutcome;
         RefreshSelectedDetails();
@@ -826,6 +844,9 @@ internal sealed partial class Workspace : Bindable
     private void RecordResult(string name, XElement node)
     {
         var duration = FormatTestDuration(node);
+        // Batch membership changes on the UI timer. The final report can repeat every live result.
+        if (Progress.Filter.Matches(node) != Progress.Filter.Matches(results.GetValueOrDefault(name)))
+            outcomeFilterDirty = true;
         results[name] = node;
         if (visibleTests.TryGetValue(name, out var row))
         {
@@ -960,13 +981,37 @@ internal sealed partial class Workspace : Bindable
     private AssemblySelection CurrentSelection() =>
         new(Search, MatchAll, AdvancedRule, CategoryNames(1), CategoryNames(2), checkedTests.ToArray());
 
-    private void ApplyFilter() => ShowExplorer(BuildExplorer(catalog, CurrentSelection(), results));
+    private void RefreshOutcomeFilter()
+    {
+        outcomeFilterDirty = false;
+        var name = SelectedNode?.Case?.FullName ?? hiddenSelection;
+        var tile = Progress.SelectedTile;
+        ApplyFilter();
+        hiddenSelection = null;
+        if (name is null)
+            return;
+        if (visibleTests.TryGetValue(name, out var row))
+        {
+            if ((tile ?? Progress.FindCase(name)) is { } selected)
+                SelectRunTile(selected);
+            else
+                SelectedNode = row;
+        }
+        else if (Progress.IsFiltered)
+        {
+            hiddenSelection = name;
+            SelectedNode = null;
+        }
+    }
+
+    private void ApplyFilter() => ShowExplorer(BuildExplorer(catalog, CurrentSelection(), results,
+        outcomeFilter: Progress.Filter));
 
     private sealed record Explorer(TestCase[] Matches, List<TestNode> Roots,
         Dictionary<string, TestNode> Leaves, AvaloniaList<TestNode> Rows, string Error);
 
     private Explorer BuildExplorer(TestCase[] tests, AssemblySelection selection,
-        Dictionary<string, XElement>? previousResults, CancellationToken token = default)
+        Dictionary<string, XElement>? previousResults, CancellationToken token = default, OutcomeFilter outcomeFilter = OutcomeFilter.All)
     {
         var query = selection.Search.Trim();
         var selected = selection.CheckedTests.ToHashSet(StringComparer.Ordinal);
@@ -980,7 +1025,9 @@ internal sealed partial class Workspace : Bindable
                 ? new Func<TestCase, bool>(test => (exclude.Length == 0 || !exclude.Any(test.Categories.Contains)) &&
                     (include.Length == 0 || (selection.MatchAll ? include.All(test.Categories.Contains) : include.Any(test.Categories.Contains))))
                 : new CategoryExpression(selection.AdvancedRule).Parse();
-            filtered = tests.Where(test => test.FullName.Contains(query, StringComparison.OrdinalIgnoreCase) && filter(test))
+            filtered = tests.Where(test =>
+                (outcomeFilter == OutcomeFilter.All || outcomeFilter.Matches(previousResults?.GetValueOrDefault(test.FullName))) &&
+                test.FullName.Contains(query, StringComparison.OrdinalIgnoreCase) && filter(test))
                 .ToArray();
         }
         catch (FormatException exception)
@@ -991,7 +1038,7 @@ internal sealed partial class Workspace : Bindable
 
         var roots = new List<TestNode>();
         var groups = new Dictionary<string, TestNode>(StringComparer.Ordinal);
-        var revealMatches = query.Length > 0 && filtered.Length <= 150;
+        var revealMatches = outcomeFilter != OutcomeFilter.All || (query.Length > 0 && filtered.Length <= 150);
         var leaves = new Dictionary<string, TestNode>(filtered.Length, StringComparer.Ordinal);
         foreach (var test in filtered)
         {
@@ -1043,6 +1090,7 @@ internal sealed partial class Workspace : Bindable
         FilterError = explorer.Error;
         Notify(nameof(HasAdvancedRule));
         Notify(nameof(ExplorerRows));
+        Notify(nameof(NoMatchingResults));
         Notify(nameof(TestTree));
         RefreshControls();
     }

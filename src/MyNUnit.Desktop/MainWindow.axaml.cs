@@ -249,7 +249,7 @@ internal sealed partial class MainWindow : Window
     private FlyoutBase HeatmapFlyout => FlyoutBase.GetAttachedFlyout(TestRunProgress)!;
     private bool refreshQueued;
 
-    private void ShowAllTests(object? sender, RoutedEventArgs e) => workspace.Progress.FailuresOnly = false;
+    private void ShowAllTests(object? sender, RoutedEventArgs e) => workspace.Progress.Filter = OutcomeFilter.All;
 
     private void InitializeProgress()
     {
@@ -327,7 +327,7 @@ internal sealed partial class MainWindow : Window
         PreviewGroup(-1);
         RangeTitle.Text = group.Title;
         RangeFailed.IsChecked = false;
-        RangeFailed.IsEnabled = !workspace.Progress.FailuresOnly;
+        RangeFailed.IsEnabled = !workspace.Progress.IsFiltered;
         Heatmap.HighlightFailures = false;
         Heatmap.SetSource(workspace.Progress, group, HeatmapScroll);
         HeatmapScroll.Offset = default;

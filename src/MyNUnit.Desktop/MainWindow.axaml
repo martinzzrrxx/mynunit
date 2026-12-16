@@ -69,18 +69,18 @@
                     <Border Background="Transparent" Padding="0,3" Height="26">
                         <Border.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Show failed tests only" ToggleType="CheckBox"
+                                <MenuItem Header="Show failed tests only" ToggleType="CheckBox" IsEnabled="{Binding !IsDiscovering}"
                                           IsChecked="{Binding Progress.FailuresOnly, Mode=TwoWay}" />
                             </ContextMenu>
                         </Border.ContextMenu>
                         <Grid ColumnDefinitions="Auto,*">
-                            <Button x:Name="ClearProgressFilter" Classes="flat" Content="Failed only  ×" IsVisible="{Binding Progress.FailuresOnly}"
-                                    Foreground="{DynamicResource ErrorText}" FontSize="11" Padding="5,0"
+                            <Button x:Name="ClearProgressFilter" Classes="flat" Content="{Binding Progress.ClearFilterText}" IsVisible="{Binding Progress.IsFiltered}"
+                                    Foreground="{DynamicResource ActiveText}" FontSize="11" Padding="5,0"
                                     MinHeight="0" Height="20" Margin="0,0,4,0" ToolTip.Tip="Show all tests"
-                                    Click="ShowAllTests" />
-                            <TextBlock Grid.Column="1" Classes="muted" Text="No failed tests" FontSize="11"
+                                    Click="ShowAllTests" IsEnabled="{Binding !IsDiscovering}" />
+                            <TextBlock Grid.Column="1" Classes="muted" Text="No matching tests" FontSize="11"
                                        VerticalAlignment="Center" HorizontalAlignment="Center"
-                                       IsHitTestVisible="False" IsVisible="{Binding Progress.NoFailures}" />
+                                       IsHitTestVisible="False" IsVisible="{Binding Progress.NoResults}" />
                             <local:RunSurface Grid.Column="1" x:Name="TestRunProgress" Cursor="Hand" Focusable="True"
                                               SelectionOutline="{DynamicResource PrimaryText}"
                                               AutomationProperties.Name="Test run progress" ToolTip.ShowDelay="200">
@@ -192,12 +192,16 @@
                             <TextBlock Classes="section" Text="Test explorer" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Counts}" FontSize="11" VerticalAlignment="Center" />
                         </Grid>
-                        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="6" IsEnabled="{Binding CanEdit}">
-                            <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Search tests" Padding="25,2,6,2" />
+                        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                            <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEdit}" PlaceholderText="Search tests" Padding="25,2,6,2" />
                             <PathIcon Data="M6 0 A6 6 0 1 0 9.6 10.8 L14 15.2 15.2 14 10.8 9.6 A6 6 0 0 0 6 0 Z M6 1.5 A4.5 4.5 0 1 1 5.99 1.5 Z"
                                       Width="12" Height="12" Margin="7,0" HorizontalAlignment="Left" VerticalAlignment="Center"
                                       IsHitTestVisible="False" Foreground="{DynamicResource MutedText}" />
-                            <Button Grid.Column="1" Classes="toolbar" Classes.active="{Binding HasAdvancedRule}"
+                            <ComboBox Grid.Column="1" x:Name="OutcomePicker" Width="88" Height="24" FontSize="11.5"
+                                      ItemsSource="{Binding Progress.Filters}" SelectedItem="{Binding Progress.Filter, Mode=TwoWay}"
+                                      IsEnabled="{Binding !IsDiscovering}" AutomationProperties.Name="Test outcome"
+                                      ToolTip.Tip="Filter the explorer and progress bar by test outcome" />
+                            <Button Grid.Column="2" Classes="toolbar" Classes.active="{Binding HasAdvancedRule}" IsEnabled="{Binding CanEdit}"
                                     Width="26" Height="24" Padding="0" HorizontalContentAlignment="Center"
                                     ToolTip.Tip="Filter tests by category" Click="OpenCategoryRule"
                                     AutomationProperties.Name="Filter tests by category">
@@ -263,6 +267,8 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
+                        <TextBlock Grid.Row="2" Classes="muted" Text="No matching tests" Margin="4,8"
+                                   IsVisible="{Binding NoMatchingResults}" IsHitTestVisible="False" />
                     </Grid>
                 </Border>
 

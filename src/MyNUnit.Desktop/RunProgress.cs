@@ -4,10 +4,28 @@ using Avalonia.Media;
 
 namespace MyNUnit.Desktop;
 
+internal enum OutcomeFilter { All, Failed, Ignored, Passed, Skipped, Other }
+
+internal static class OutcomeFilters
+{
+    public static OutcomeFilter Classify(XElement? result) => (string?)result?.Attribute("result") switch
+    {
+        "Failed" => OutcomeFilter.Failed,
+        "Passed" => OutcomeFilter.Passed,
+        "Ignored" => OutcomeFilter.Ignored,
+        "Skipped" when (string?)result!.Attribute("label") == "Ignored" => OutcomeFilter.Ignored,
+        "Skipped" => OutcomeFilter.Skipped,
+        _ => OutcomeFilter.Other
+    };
+
+    public static bool Matches(this OutcomeFilter filter, XElement? result) =>
+        filter == OutcomeFilter.All || (result != null && Classify(result) == filter);
+}
+
 internal sealed class RunProgress : Bindable
 {
     private readonly List<RunTile> tiles = [];
-    private readonly List<RunTile> failures = [];
+    private readonly List<RunTile> filtered = [];
     private readonly Dictionary<string, RunTile> byId = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RunTile> byName = new(StringComparer.Ordinal);
     private readonly Stopwatch clock = new();
@@ -15,9 +33,9 @@ internal sealed class RunProgress : Bindable
     public TimeSpan Elapsed => restoredElapsed + clock.Elapsed;
     private int capacity = 1;
     private RunGroup[] groups = [];
-    private RunGroup[]? failureGroups;
+    private RunGroup[]? filteredGroups;
     private RunTile? selectedTile;
-    private int selectedFailure = -1;
+    private int filteredIndex = -1;
     public RunTile? SelectedTile
     {
         get => selectedTile;
@@ -26,27 +44,47 @@ internal sealed class RunProgress : Bindable
             if (selectedTile == value)
                 return;
             selectedTile = value;
-            selectedFailure = value?.Outcome == "Failed" ? failures.IndexOf(value) : -1;
+            filteredIndex = IsFiltered && value != null ? filtered.IndexOf(value) : -1;
             SelectionChanged?.Invoke();
         }
     }
-    public int SelectedIndex => FailuresOnly ? selectedFailure : SelectedTile?.Index ?? -1;
+    public int SelectedIndex => IsFiltered ? filteredIndex : SelectedTile?.Index ?? -1;
     public event Action? SelectionChanged;
-    private bool failuresOnly;
-    public bool FailuresOnly
+    public OutcomeFilter[] Filters { get; } = Enum.GetValues<OutcomeFilter>();
+    private OutcomeFilter filter;
+    public OutcomeFilter Filter
     {
-        get => failuresOnly;
+        get => filter;
         set
         {
-            if (!Set(ref failuresOnly, value))
+            if (filter == value)
                 return;
-            Notify(nameof(NoFailures));
+            filter = value;
+            filtered.Clear();
+            if (IsFiltered)
+                foreach (var tile in tiles)
+                    if (filter.Matches(tile.Result))
+                        filtered.Add(tile);
+            filteredIndex = SelectedTile is null ? -1 : filtered.IndexOf(SelectedTile);
+            filteredGroups = null;
+            Notify(nameof(Filter));
+            Notify(nameof(IsFiltered));
+            Notify(nameof(FailuresOnly));
+            Notify(nameof(ClearFilterText));
+            Notify(nameof(NoResults));
             LayoutChanged?.Invoke();
         }
     }
-    public bool NoFailures => FailuresOnly && Failed == 0;
-    public IReadOnlyList<RunGroup> Groups => FailuresOnly ? failureGroups ??= BuildGroups(true) : groups;
-    public IReadOnlyList<RunTile> DisplayTiles => FailuresOnly ? failures : tiles;
+    public bool FailuresOnly
+    {
+        get => Filter == OutcomeFilter.Failed;
+        set => Filter = value ? OutcomeFilter.Failed : OutcomeFilter.All;
+    }
+    public bool IsFiltered => Filter != OutcomeFilter.All;
+    public string ClearFilterText => $"{Filter}  ×";
+    public bool NoResults => IsFiltered && filtered.Count == 0;
+    public IReadOnlyList<RunGroup> Groups => IsFiltered ? filteredGroups ??= BuildGroups(Filter) : groups;
+    public IReadOnlyList<RunTile> DisplayTiles => IsFiltered ? filtered : tiles;
     public IReadOnlyList<RunTile> Tiles => tiles;
     public event Action? LayoutChanged;
     public event Action<RunGroup>? GroupChanged;
@@ -78,7 +116,7 @@ internal sealed class RunProgress : Bindable
     {
         SelectedTile = null;
         tiles.Clear();
-        failures.Clear();
+        filtered.Clear();
         byId.Clear();
         byName.Clear();
         Completed = Passed = Failed = Skipped = 0;
@@ -89,8 +127,8 @@ internal sealed class RunProgress : Bindable
                 continue;
             Completed++;
             CountOutcome(tile.Outcome, 1);
-            if (tile.Outcome == "Failed")
-                failures.Add(tile);
+            if (IsFiltered && Filter.Matches(tile.Result))
+                filtered.Add(tile);
         }
         Regroup();
         NotifyCounts();
@@ -143,28 +181,32 @@ internal sealed class RunProgress : Bindable
         var tile = FindOrAdd(name, node);
         var previous = tile.Outcome;
         var firstReport = tile.Result is null;
+        var wasVisible = Filter.Matches(tile.Result);
         tile.Complete(node, duration);
-        if ((previous == "Failed") != (tile.Outcome == "Failed"))
+        if (wasVisible != Filter.Matches(node))
         {
-            // Append in report order so new failures do not shift an open heatmap.
-            failureGroups = null;
-            if (tile.Outcome == "Failed")
+            // Append in report order so new results do not shift an open heatmap.
+            filteredGroups = null;
+            if (!wasVisible)
             {
                 if (tile == SelectedTile)
-                    selectedFailure = failures.Count;
-                failures.Add(tile);
+                    filteredIndex = filtered.Count;
+                filtered.Add(tile);
             }
             else
             {
-                failures.Remove(tile);
-                selectedFailure = SelectedTile is null ? -1 : failures.IndexOf(SelectedTile);
-                if (FailuresOnly)
-                    LayoutChanged?.Invoke();
+                filtered.Remove(tile);
+                filteredIndex = SelectedTile is null ? -1 : filtered.IndexOf(SelectedTile);
+                LayoutChanged?.Invoke();
             }
         }
         UpdateGroup(tile, previous);
         if (!firstReport && previous == tile.Outcome)
+        {
+            if (wasVisible != Filter.Matches(node))
+                Notify(nameof(NoResults));
             return;
+        }
         if (!firstReport)
             CountOutcome(previous, -1);
         CountOutcome(tile.Outcome, 1);
@@ -238,23 +280,23 @@ internal sealed class RunProgress : Bindable
 
     private void Regroup()
     {
-        failureGroups = null;
-        groups = BuildGroups(false);
+        filteredGroups = null;
+        groups = BuildGroups(OutcomeFilter.All);
         LayoutChanged?.Invoke();
     }
 
-    private RunGroup[] BuildGroups(bool onlyFailures)
+    private RunGroup[] BuildGroups(OutcomeFilter scope)
     {
-        var length = onlyFailures ? failures.Count : Total;
+        var length = scope != OutcomeFilter.All ? filtered.Count : Total;
         var count = Math.Min(capacity, length);
         var result = new RunGroup[count];
         for (var i = 0; i < count; i++)
         {
             var start = (int)((long)i * length / count);
             var end = (int)((long)(i + 1) * length / count);
-            var group = result[i] = new RunGroup(start, end - start, onlyFailures);
-            if (onlyFailures)
-                group.CountOutcome("Failed", group.Count);
+            var group = result[i] = new RunGroup(start, end - start, scope);
+            if (scope != OutcomeFilter.All)
+                group.CountOutcome(scope.ToString(), group.Count);
             else
                 for (var j = start; j < end; j++)
                     group.CountOutcome(tiles[j].Outcome, 1);
@@ -283,7 +325,7 @@ internal sealed class RunProgress : Bindable
         Notify(nameof(Total));
         Notify(nameof(Passed));
         Notify(nameof(Failed));
-        Notify(nameof(NoFailures));
+        Notify(nameof(NoResults));
         Notify(nameof(Skipped));
         Notify(nameof(Other));
         Notify(nameof(HasOther));
@@ -292,7 +334,7 @@ internal sealed class RunProgress : Bindable
     }
 }
 
-internal sealed class RunGroup(int start, int count, bool onlyFailures)
+internal sealed class RunGroup(int start, int count, OutcomeFilter scope)
 {
     public int Start => start;
     public int Count => count;
@@ -302,7 +344,7 @@ internal sealed class RunGroup(int start, int count, bool onlyFailures)
     public int Running { get; private set; }
     public int Other { get; private set; }
     public int Filled => Passed + Failed + Skipped + Running + Other;
-    public string Title => $"{(onlyFailures ? "Failures" : "Tests")} #{Start + 1:N0} – #{Start + Count:N0}";
+    public string Title => $"{(scope == OutcomeFilter.All ? "Tests" : scope.ToString())} #{Start + 1:N0} – #{Start + Count:N0}";
     public string Summary => $"{Title}\n{Passed:N0} passed · {Failed:N0} failed · {Skipped:N0} skipped\n" +
         $"{Running:N0} running · {Count - Filled:N0} pending" + (Other > 0 ? $" · {Other:N0} other" : "");
     public IBrush Fill => RunTile.ColorFor(Failed > 0 ? "Failed" : Running > 0 ? "Running" :

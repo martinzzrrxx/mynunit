@@ -221,15 +221,28 @@ await session.Dispatch<int>(async () =>
             model.SelectedNode = failed;
             await model.RunCheckedMatchesAsync();
             Require(model.Progress.Failed == 1 && model.CanRerun, model.Status);
+            model.Progress.FailuresOnly = true;
+            await model.RunMatchedAsync();
+            Require(model.Progress.Total == 1 && model.Progress.DisplayTiles.Single().Outcome == "Failed" &&
+                FindCases(model.TestTree).Single() is { IsChecked: true, Outcome: "Failed" } &&
+                model.SelectedNode?.Case == failed.Case, "A filtered run lost its scope, selection or result.");
             var summary = model.Progress.Summary;
             var firstLog = string.Concat(model.RunOutput.Select(row => row.Raw));
             using var firstXml = new MemoryStream();
             await model.ExportAsync(firstXml, xml: true);
             model.AssemblyPath = Path.GetFullPath(args[0]);
             await model.DiscoverAsync();
-            Require(!model.Progress.IsVisible && !model.CanRerun && !model.CanExportRun &&
+            Require(!model.Progress.FailuresOnly && !model.Progress.IsVisible && !model.CanRerun && !model.CanExportRun &&
                 !model.HasSelectedTest && model.IncludedCount == 0 && !model.CanRunCheckedMatches,
                 "A different DLL with the same file name inherited a previous run.");
+            model.Search = "Skips";
+            await model.RunMatchedAsync();
+            model.Progress.Filter = OutcomeFilter.Ignored;
+            Require(model.Progress.DisplayTiles.Count == 1 && FindCases(model.TestTree).Single().Name == "Skips",
+                "An NUnit Ignore result was missing from the ignored filter.");
+            model.Progress.Filter = OutcomeFilter.Skipped;
+            Require(model.Progress.NoResults && model.NoMatchingResults, "Ignored tests also appeared as skipped.");
+            model.Progress.Filter = OutcomeFilter.All;
             model.Search = "WritesAllOutput";
             await model.RunMatchedAsync();
             Require(model.Progress.Passed == 2, model.Status);
@@ -412,6 +425,18 @@ await session.Dispatch<int>(async () =>
         Require(workspace.TestTree.Single() is { HasFailures: true, GroupCount: "1/3" },
             "A failed child should mark the group as failed exactly once.");
         VerifyGroupResult(workspace.TestTree.Single(), "Failed", "ErrorText");
+        var outcomePicker = window.FindControl<ComboBox>("OutcomePicker")!;
+        outcomePicker.SelectedItem = OutcomeFilter.Passed;
+        Require(FindCases(workspace.TestTree).Count() == 2 && workspace.Progress.DisplayTiles.Count == 2 &&
+            workspace.Progress.Groups.All(group => group.Passed == group.Count), "Passed filter mismatch.");
+        outcomePicker.SelectedItem = OutcomeFilter.Failed;
+        var failedCase = FindCases(workspace.TestTree).Single();
+        Require(failedCase.Outcome == "Failed" && workspace.ExplorerRows.Contains(failedCase) &&
+            workspace.Progress.DisplayTiles.Single().FullName == failedCase.Case!.FullName &&
+            workspace.Progress.Total == 3, "Explorer and progress failures differ.");
+        Click(window.FindControl<Button>("ClearProgressFilter")!);
+        Require(Equals(outcomePicker.SelectedItem, OutcomeFilter.All) && FindCases(workspace.TestTree).Count() == 3 && workspace.Progress.DisplayTiles.Count == 3,
+            "Clearing the progress filter did not restore the explorer.");
         workspace.AdvancedRule = "cat == Network && cat != Quarantined";
         var rerunButton = window.FindControl<Button>("RerunFailedButton")!;
         Require(ReferenceEquals(tree.ItemsSource, workspace.ExplorerRows), "The explorer did not bind to the filtered tree.");
@@ -500,10 +525,11 @@ await session.Dispatch<int>(async () =>
                 "Clicking a test did not move the progress selection to its tile.");
         }
         workspace.Progress.FailuresOnly = true;
-        Require(progressStrip.SelectedCell == -1, "A passed test was highlighted in failures-only mode.");
+        Require(progressStrip.SelectedCell == -1 && workspace.NoMatchingResults && !workspace.CanRun &&
+            workspace.ExplorerRows.Count == 0, "Passed tests remained visible or runnable in failures-only mode.");
         workspace.Progress.FailuresOnly = false;
         Require(progressStrip.SelectedCell >= 0, "Returning to all tests lost the selection.");
-        ClickTreeRow(root);
+        ClickTreeRow(workspace.TestTree.Single());
         Require(progressStrip.SelectedCell == -1, "Selecting a group left a stale test highlight.");
 
         workspace.AdvancedRule = "";
@@ -1154,7 +1180,7 @@ static void VerifyHeatmap(Window window, Workspace workspace)
     Require(strip.SelectedCell == 1, "The failure-only selection used the unfiltered index.");
     progress.TestFinished("Test.7", XElement.Parse("<test-case result='Passed'/>"), "30 ms");
     progress.TestFinished("Test.2", XElement.Parse("<test-case result='Passed'/>"), "42 ms");
-    Require(progress.NoFailures && progress.Groups.Count == 0, "Corrected results left stale failures.");
+    Require(progress.NoResults && progress.Groups.Count == 0, "Corrected results left stale failures.");
     var failure = XElement.Parse("<test-case result='Failed'/>");
     for (var i = 0; i < 300; i++)
         progress.TestFinished($"Test.{1000 + i * 2}", failure, "18 ms");
@@ -1165,6 +1191,17 @@ static void VerifyHeatmap(Window window, Workspace workspace)
     Require(workspace.SelectedTitle == "Test.1002", "Filtered heatmap lost the original case mapping.");
     Tap(window, window.FindControl<Button>("ClearProgressFilter")!, new Point(10, 10));
     Require(!progress.FailuresOnly && progress.DisplayTiles.Count == 15329, "Could not return to the full overview.");
+    progress.Filter = OutcomeFilter.Skipped;
+    progress.TestFinished("Test.3", XElement.Parse("<test-case result='Skipped'/>"), "");
+    Require(progress.DisplayTiles.Single().FullName == "Test.3", "Missing skipped result.");
+    progress.TestFinished("Test.3", XElement.Parse("<test-case result='Skipped' label='Ignored'/>"), "");
+    Require(progress.NoResults, "A corrected ignored result remained in Skipped.");
+    progress.Filter = OutcomeFilter.Ignored;
+    Require(progress.Groups.Single().Skipped == 1, "Ignored group count mismatch.");
+    progress.Filter = OutcomeFilter.Other;
+    progress.TestFinished("Test.4", XElement.Parse("<test-case result='Inconclusive'/>"), "");
+    Require(progress.Groups.Single().Other == 1, "Other included unfinished tests.");
+    progress.Filter = OutcomeFilter.All;
     progress.Clear();
 }
 
