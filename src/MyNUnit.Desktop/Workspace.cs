@@ -1218,7 +1218,7 @@ internal sealed class TestNode(string name, TestCase? test = null, bool selected
     public bool IsExpanded { get => isExpanded; set => Set(ref isExpanded, value); }
     public string Outcome
     {
-        get => IsTest ? outcome : HasFailures ? "Failed" : AllPassed ? "Passed" : "";
+        get => IsTest ? outcome : HasFailures ? "Failed" : AllPassed ? "Passed" : AllSkipped ? "Skipped" : "";
         set
         {
             var previous = outcome;
@@ -1230,11 +1230,13 @@ internal sealed class TestNode(string name, TestCase? test = null, bool selected
     public List<TestNode> Children { get; } = [];
     private int checkedCount;
     private int passedCount;
+    private int skippedCount;
     private int failedCount;
     public int TestCount { get; private set; }
     public bool AllPassed => TestCount > 0 && passedCount == TestCount;
+    public bool AllSkipped => TestCount > 0 && skippedCount == TestCount;
     public bool HasFailures => failedCount > 0;
-    public bool ShowOutcomeIcon => IsTest || HasFailures || AllPassed;
+    public bool ShowOutcomeIcon => IsTest || Outcome.Length > 0;
     public string GroupCount => $"{failedCount:N0}/{TestCount:N0}";
     public bool? CheckState => checkedCount == 0 ? false : checkedCount == TestCount ? true : null;
 
@@ -1242,16 +1244,21 @@ internal sealed class TestNode(string name, TestCase? test = null, bool selected
     private void UpdateResults(string previous, string current)
     {
         var wasPassed = AllPassed;
+        var wasSkipped = AllSkipped;
         var hadFailures = HasFailures;
         if (previous == "Passed") passedCount--;
         if (current == "Passed") passedCount++;
+        if (previous == "Skipped") skippedCount--;
+        if (current == "Skipped") skippedCount++;
         if (previous == "Failed") failedCount--;
         if (current == "Failed") failedCount++;
         if (wasPassed != AllPassed)
             Notify(nameof(AllPassed));
+        if (wasSkipped != AllSkipped)
+            Notify(nameof(AllSkipped));
         if (hadFailures != HasFailures)
             Notify(nameof(HasFailures));
-        if (wasPassed != AllPassed || hadFailures != HasFailures)
+        if (wasPassed != AllPassed || wasSkipped != AllSkipped || hadFailures != HasFailures)
         {
             Notify(nameof(Outcome));
             Notify(nameof(ShowOutcomeIcon));

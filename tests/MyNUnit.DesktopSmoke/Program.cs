@@ -134,6 +134,7 @@ await session.Dispatch<int>(async () =>
         }
         VerifyLogStorage();
         VerifyProgressGroups();
+        VerifySkippedGroups();
         VerifyHeatmap(window, workspace);
         await VerifySavedSettings();
         await VerifyAssemblyChanges();
@@ -1266,6 +1267,29 @@ static void VerifyLogStorage()
         Require(path is not null && File.Exists(path), "Expected a temporary log file.");
     }
     Require(!File.Exists(path), "Closing the log did not clean up its temporary file.");
+}
+
+static void VerifySkippedGroups()
+{
+    var root = new TestNode("Root");
+    var group = new TestNode("Fixture", parent: root);
+    Require(!root.AllSkipped, "An empty group was marked skipped.");
+    root.AddCase(false);
+    root.AddCase(false);
+    group.AddCase(false);
+    var first = new TestNode("A", new TestCase("A", "Fixture.A", [], []), parent: group);
+    var second = new TestNode("B", new TestCase("B", "B", [], []), parent: root);
+    first.Outcome = "Skipped";
+    Require(group is { Outcome: "Skipped", ShowOutcomeIcon: true } && !root.ShowOutcomeIcon,
+        "An unrun sibling should prevent the root from being skipped.");
+    second.Outcome = "Skipped";
+    Require(root is { Outcome: "Skipped", ShowOutcomeIcon: true }, "Nested skips did not reach the root.");
+    first.Outcome = "Passed";
+    Require(root.Outcome == "" && !root.ShowOutcomeIcon, "Mixed results retained the skipped state.");
+    first.Outcome = "Failed";
+    Require(root.Outcome == "Failed", "A failure was hidden by a skipped sibling.");
+    first.Outcome = "Skipped";
+    Require(root.AllSkipped, "Corrected results did not restore the skipped state.");
 }
 
 static void VerifyProgressGroups()
