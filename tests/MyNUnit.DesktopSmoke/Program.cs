@@ -219,6 +219,11 @@ await session.Dispatch<int>(async () =>
             await model.DiscoverAsync();
             Require(model.CanRun && !model.ShowAssemblyChange, model.Status);
             model.Categories.Single(c => c.Name == "Network").Included = true;
+            var root = model.TestTree.Single();
+            var nested = root.Children.First(child => !child.IsTest);
+            model.ToggleGroup(nested);
+            model.ToggleGroup(root);
+            Require(model.ExplorerRows.Count == 1 && nested.IsExpanded, "Expected a collapsed root with an expanded child.");
             var failed = FindCases(model.TestTree).Single(t => t.Name == "FailsWithSourceLocation");
             failed.IsChecked = true;
             model.SelectedNode = failed;
@@ -268,7 +273,11 @@ await session.Dispatch<int>(async () =>
             using var restoredXml = new MemoryStream();
             await model.ExportAsync(restoredXml, xml: true);
             Require(firstXml.ToArray().SequenceEqual(restoredXml.ToArray()), "Last-run XML changed after switching.");
+            Require(model.ExplorerRows.Count == 1 && !model.TestTree.Single().IsExpanded,
+                "Switching assemblies reopened a collapsed group.");
             model.Search = "Writes";
+            Require(model.ExplorerRows.Any(row => row.IsTest), "Search did not reveal matches under a collapsed root.");
+            model.ToggleGroup(model.TestTree.Single());
             var selected = FindCases(model.TestTree).First();
             model.CheckGroup(selected.Parent!);
             Require(selected.Parent!.CheckState == true && selected.Parent.TestCount == 2,
@@ -310,6 +319,8 @@ await session.Dispatch<int>(async () =>
                 FindCases(model.TestTree).Single(t => t.Name == "WritesAllOutput(3)").Parent!.CheckState == true,
                 $"Reload did not preserve test selection. {model.Status}");
             var added = FindCases(model.TestTree).Single(t => t.Name == "WritesAllOutput(3)");
+            Require(!model.TestTree.Single().IsExpanded && model.ExplorerRows.All(row => row.Depth == 0),
+                $"Reload forgot the collapsed search group. Rows: {string.Join(", ", model.ExplorerRows.Select(row => row.Name))}");
             Require(added.Outcome == "", "A newly discovered test inherited a previous result.");
             added.IsChecked = false;
             await model.DiscoverAsync();
@@ -324,6 +335,7 @@ await session.Dispatch<int>(async () =>
             Require(!FindCases(model.TestTree).Single(t => t.Name == added.Name).IsChecked,
                 "Individually checked tests were promoted to an entire group.");
             model.Search = "";
+            Require(!model.TestTree.Single().IsExpanded, "Search changed the original tree layout.");
             Require(model.ShowPreviousBuildBanner &&
                 FindCases(model.TestTree).Single(t => t.Name == failed.Name).Outcome == "Failed",
                 "The previous failure was lost when the search changed.");
@@ -345,6 +357,11 @@ await session.Dispatch<int>(async () =>
                 Require(restarted.ShowPreviousBuildBanner && restarted.CanRerun && restarted.Progress.Failed == 1 &&
                     FindCases(restarted.TestTree).Single(t => t.Name == failed.Name).Outcome == "Failed",
                     $"Startup lost the previous build's failure. {restarted.Status}");
+                var restoredRoot = restarted.TestTree.Single();
+                Require(!restoredRoot.IsExpanded && restarted.ExplorerRows.Count == 1, "Startup reopened a collapsed root.");
+                restarted.ToggleGroup(restoredRoot);
+                Require(restoredRoot.Children.Single(child => child.Group?.Path == nested.Group!.Path).IsExpanded &&
+                    restarted.ExplorerRows.Any(row => row.Depth > 1), "Startup lost a hidden child's expansion.");
                 await restarted.RerunFailedAsync();
                 Require(!restarted.ShowPreviousBuildBanner && restarted.Progress.Total == 1 && restarted.Progress.Failed == 1,
                     "Rerunning the previous failure did not replace the old results.");
@@ -448,7 +465,8 @@ await session.Dispatch<int>(async () =>
             var parent = workspace.TestTree.Single();
             while (parent.Children.Count == 1)
                 parent = parent.Children.Single();
-            if (!parent.IsExpanded)
+            var initiallyExpanded = parent.IsExpanded;
+            if (!initiallyExpanded)
                 workspace.ToggleGroup(parent);
             var groups = parent.Children.Where(group => group.Name is "RunnerSamples" or "FailureCodeSamples").ToArray();
             Require(groups.Length == 2 && parent.Children.Count == 3, "Expected three sibling fixtures.");
@@ -465,6 +483,8 @@ await session.Dispatch<int>(async () =>
                 parent is { HasFailures: true, GroupCount: "2/5" }, "Collapsed fixture results did not reach the parent.");
             foreach (var group in groups)
                 workspace.CheckGroup(group);
+            if (!initiallyExpanded)
+                workspace.ToggleGroup(parent);
         }
         workspace.AdvancedRule = "(cat == Network && cat != Quarantined) || cat == Quarantined";
         Require(FindCases(workspace.TestTree).Count() == 3, "The category exception did not restore the quarantined case.");

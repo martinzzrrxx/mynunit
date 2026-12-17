@@ -9,6 +9,8 @@ internal sealed record AssemblySelection(string Search, bool MatchAll, string Ad
 {
     public string[] Favorites { get; init; } = [];
     public string[] CheckedGroups { get; init; } = [];
+    public Dictionary<string, bool> GroupExpansion { get; init; } = [];
+    public Dictionary<string, bool> SearchExpansion { get; init; } = [];
     public string? SelectedTest { get; init; }
     public static AssemblySelection Empty { get; } = new("", false, "", [], [], []);
 

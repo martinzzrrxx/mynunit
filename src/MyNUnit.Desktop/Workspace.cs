@@ -16,6 +16,8 @@ internal sealed partial class Workspace : Bindable
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly HashSet<string> checkedTests = new(StringComparer.Ordinal);
     private readonly HashSet<string> checkedGroups = new(StringComparer.Ordinal);
+    private Dictionary<string, bool> groupExpansion = [];
+    private Dictionary<string, bool> searchExpansion = [];
     private Dictionary<string, XElement> results = new(StringComparer.Ordinal);
     private Dictionary<string, LogRows> testOutput = new(StringComparer.Ordinal);
     private Dictionary<string, RunnerErrorCode> failureCodes = new(StringComparer.Ordinal);
@@ -153,7 +155,17 @@ internal sealed partial class Workspace : Bindable
     public string? LoadedAssemblyPath => loadedAssembly;
     public bool ShowAssemblyChange => CanEdit && assemblyMonitor?.Changed == true;
 
-    public string Search { get => search; set { if (Set(ref search, value)) UpdateFilterSelection(); } }
+    public string Search
+    {
+        get => search;
+        set
+        {
+            if (!Set(ref search, value))
+                return;
+            searchExpansion.Clear();
+            UpdateFilterSelection();
+        }
+    }
     public bool MatchAll { get => matchAll; set { if (Set(ref matchAll, value)) UpdateFilterSelection(); } }
     public string AdvancedRule { get => advancedRule; set { if (Set(ref advancedRule, value)) UpdateFilterSelection(); } }
     public bool HasAdvancedRule => !string.IsNullOrWhiteSpace(AdvancedRule);
@@ -190,12 +202,20 @@ internal sealed partial class Workspace : Bindable
         }
     }
 
-    public void ToggleGroup(TestNode group)
+    public void ToggleGroup(TestNode group) => ToggleGroup(group, remember: true);
+
+    private void ToggleGroup(TestNode group, bool remember)
     {
         var index = ExplorerRows.IndexOf(group);
         if (index < 0 || group.IsTest)
             return;
         group.IsExpanded = !group.IsExpanded;
+        if (remember && !Progress.IsFiltered && group.Group is { } suite)
+        {
+            var expansion = string.IsNullOrWhiteSpace(Search) ? groupExpansion : searchExpansion;
+            expansion[suite.Path] = group.IsExpanded;
+            ScheduleSelectionSave();
+        }
         var start = index + 1;
         if (group.IsExpanded)
             ExplorerRows.InsertRange(start, ExpandedRows(group.Children).ToArray());
@@ -272,7 +292,7 @@ internal sealed partial class Workspace : Bindable
     public bool HasFailure => SelectedResult is { } result && IsFailed(result);
     public bool HasSelectedTest => Progress.SelectedTile is not null || SelectedNode?.IsTest == true;
 
-    public void SelectRunTile(RunTile tile)
+    public void SelectRunTile(RunTile tile, bool reveal = true)
     {
         if (!visibleTests.TryGetValue(tile.FullName, out var node))
         {
@@ -287,14 +307,14 @@ internal sealed partial class Workspace : Bindable
                 Notify(nameof(NoMatchingResults));
             }
         }
-        else
+        else if (reveal)
         {
             var ancestors = new Stack<TestNode>();
             for (var parent = node.Parent; parent is not null; parent = parent.Parent)
                 if (!parent.IsExpanded)
                     ancestors.Push(parent);
             foreach (var parent in ancestors)
-                ToggleGroup(parent);
+                ToggleGroup(parent, remember: false);
         }
         SelectedNode = node;
         // A progress click can distinguish cases with identical full names by runner ID.
@@ -463,6 +483,8 @@ internal sealed partial class Workspace : Bindable
         if (switching)
         {
             selectionSaveDue = null;
+            groupExpansion = new(selection.GroupExpansion);
+            searchExpansion = new(selection.SearchExpansion);
             favorites.Clear();
             favorites.UnionWith(selection.Favorites);
             CategorySearch = "";
@@ -512,7 +534,7 @@ internal sealed partial class Workspace : Bindable
         if (selectedName is { Length: > 0 })
         {
             if (Progress.FindCase(selectedName) is { } tile && Progress.Filter.Matches(tile.Result))
-                SelectRunTile(tile);
+                SelectRunTile(tile, reveal: false);
             else
                 SelectedNode = visibleTests.GetValueOrDefault(selectedName);
         }
@@ -598,9 +620,9 @@ internal sealed partial class Workspace : Bindable
             return;
         selectionSaveDue = null;
 
-        var selection = new AssemblySelection(Search, MatchAll, AdvancedRule, CategoryNames(1), CategoryNames(2),
-            checkedTests.Order(StringComparer.Ordinal).ToArray())
+        var selection = CurrentSelection() with
         {
+            CheckedTests = checkedTests.Order(StringComparer.Ordinal).ToArray(),
             Favorites = favorites.Order(StringComparer.Ordinal).ToArray(),
             CheckedGroups = checkedGroups.Order(StringComparer.Ordinal).ToArray(),
             SelectedTest = SelectedTitle
@@ -1007,7 +1029,9 @@ internal sealed partial class Workspace : Bindable
     private AssemblySelection CurrentSelection() =>
         new(Search, MatchAll, AdvancedRule, CategoryNames(1), CategoryNames(2), checkedTests.ToArray())
         {
-            CheckedGroups = checkedGroups.ToArray()
+            CheckedGroups = checkedGroups.ToArray(),
+            GroupExpansion = new(groupExpansion),
+            SearchExpansion = new(searchExpansion)
         };
 
     private void RefreshOutcomeFilter()
@@ -1022,7 +1046,7 @@ internal sealed partial class Workspace : Bindable
         if (visibleTests.TryGetValue(name, out var row))
         {
             if ((tile ?? Progress.FindCase(name)) is { } selected)
-                SelectRunTile(selected);
+                SelectRunTile(selected, reveal: false);
             else
                 SelectedNode = row;
         }
@@ -1067,7 +1091,8 @@ internal sealed partial class Workspace : Bindable
 
         var roots = new List<TestNode>();
         var groups = new Dictionary<TestGroup, TestNode>();
-        var revealMatches = outcomeFilter != OutcomeFilter.All || (query.Length > 0 && filtered.Length <= 150);
+        var revealMatches = query.Length > 0 && filtered.Length <= 150;
+        var expansion = query.Length == 0 ? selection.GroupExpansion : selection.SearchExpansion;
         var leaves = new Dictionary<string, TestNode>(filtered.Length, StringComparer.Ordinal);
         foreach (var test in filtered)
         {
@@ -1079,7 +1104,12 @@ internal sealed partial class Workspace : Bindable
             {
                 if (!groups.TryGetValue(group, out var node))
                 {
-                    node = new TestNode(group.Name, parent: parent) { Group = group, IsExpanded = siblings == roots || revealMatches };
+                    node = new TestNode(group.Name, parent: parent)
+                    {
+                        Group = group,
+                        IsExpanded = outcomeFilter != OutcomeFilter.All ||
+                            expansion.GetValueOrDefault(group.Path, siblings == roots || revealMatches)
+                    };
                     siblings.Add(node);
                     groups.Add(group, node);
                 }
