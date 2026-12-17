@@ -75,11 +75,17 @@ After a rebuild, click **Reload** in the red **Test Assembly changed** banner to
 
 ## Run history and comparisons
 
-Open **History** to see saved runs for the loaded assembly, newest first. Select a run and choose **View results** to search its tests, inspect failures and stack traces, or read test and run output without replacing the current run. Stopped runs retain the results collected before cancellation.
+Open **History** to see saved runs for the loaded assembly, newest first. Double-click a run or right-click it and choose **View results** to search its tests, inspect failures and stack traces, or read test and run output without replacing the current run. Stopped runs retain the results collected before cancellation.
 
 Use **Set baseline** to pin a reference run for this assembly. **Clear baseline** returns to comparing each new run with the preceding run. The main window shows regressions (passed → failed), fixes (failed → passed), and tests that failed in both runs. Click a count to narrow the test tree within the current filters, then choose **Clear** to return. When the displayed run is itself the baseline, the next run starts automatic comparison.
 
-To compare any two runs, select each in turn and choose **Use as A** for the reference and **Use as B** for the comparison. **Swap** reverses the direction. These choices leave the pinned baseline unchanged. **Differences** excludes unchanged results, including repeated failures. Select **Still failed** to inspect repeated failures, or **All tests** to see every result and duration.
+To compare any two runs, right-click each in turn and choose **Use as A** for the reference and **Use as B** for the comparison. **Swap** reverses the direction. These choices leave the pinned baseline unchanged. **Differences** includes outcome changes, changed failure details, slowdowns and unmatched cases. **All tests** includes unchanged cases too.
+
+### Inspect failures and timing
+
+Double-click a row with a failure in either run, or right-click it and choose **Compare failure**. The two columns align matching message and stack lines and highlight differences. **Still failed** includes all repeated failures. **New reason** filters repeated failures with different messages or error codes, and **New stack** finds changed stack traces. A change in the text does not necessarily mean the underlying cause changed.
+
+Time differences use the original NUnit durations. **B − A** is positive when B took longer. **Change %** uses A as the denominator and is unavailable for a zero baseline. Choose a time or percentage sort order to rank the changes. **Slowdowns** requires two passing results and both increases to exceed the limits in **Thresholds** (defaults of 50% and 1 second). Choose **Apply** to save these limits across restarts.
 
 Comparisons use case-sensitive full test names. Tests missing from one run appear under **Only in A** or **Only in B**, which can happen after a partial rerun. Duplicate names appear as **Ambiguous**. Skipped, stopped, interrupted and unrun cases never count as fixes or regressions.
 

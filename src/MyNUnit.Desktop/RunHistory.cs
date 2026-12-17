@@ -119,10 +119,31 @@ internal sealed class RunHistory(string directory)
         return JsonSerializer.Deserialize<Summary>(stream) ?? throw new InvalidDataException("Empty run summary.");
     }
 
-    public static RunResult[] ReadResults(Entry entry)
+    public static RunResult[] ReadResults(Entry entry, bool includeDetails = false)
     {
         using var zip = ZipFile.OpenRead(entry.File);
-        return ReadSummary(zip).Cases.Select(c => new RunResult(c.FullName, c.Ignored ? "Ignored" : c.Outcome, c.Duration)).ToArray();
+        var summary = ReadSummary(zip);
+        var byId = new Dictionary<string, XElement>(StringComparer.Ordinal);
+        var byName = new Dictionary<string, XElement>(StringComparer.Ordinal);
+        if (includeDetails)
+        {
+            using var stream = zip.GetEntry("results.xml")?.Open() ?? throw new InvalidDataException("Missing results.xml.");
+            foreach (var test in XDocument.Load(stream).Descendants("test-case"))
+            {
+                if ((string?)test.Attribute("id") is { } id) byId[id] = test;
+                if ((string?)test.Attribute("fullname") is { } name) byName[name] = test;
+            }
+        }
+        return summary.Cases.Select(c =>
+        {
+            var test = c.Id == null ? byName.GetValueOrDefault(c.FullName) : byId.GetValueOrDefault(c.Id);
+            var ignored = c.Ignored || (string?)test?.Attribute("label") == "Ignored";
+            var failed = c.Outcome == "Failed" && test != null;
+            return new RunResult(c.FullName, ignored ? "Ignored" : c.Outcome, c.Duration,
+                test == null ? null : Workspace.DurationSeconds(test),
+                failed ? Workspace.ResultMessage(test!, summary.Codes).ReplaceLineEndings("\n") : "",
+                failed ? Workspace.FailureStack(test!)?.TrimEnd().ReplaceLineEndings("\n") ?? "" : "");
+        }).ToArray();
     }
 
     public async Task<Entry> SaveAsync(string path, string version, RunArtifacts artifacts, RunProgress progress,

@@ -41,6 +41,7 @@ internal sealed record DesktopSettings(string[] RecentAssemblies, CategoryPreset
     public Dictionary<string, AssemblySelection> AssemblySelections { get; init; } = new();
     public WindowLayout? WindowLayout { get; init; }
     public string ColorTheme { get; init; } = "System";
+    public SlowdownThreshold Slowdown { get; init; } = new();
 }
 
 internal sealed class SettingsStore(string path)

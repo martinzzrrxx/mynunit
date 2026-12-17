@@ -9,6 +9,16 @@ internal sealed record ComparisonSummary(string Reference, RunDifference[] Rows)
 
 internal sealed partial class Workspace
 {
+    public SlowdownThreshold Slowdown { get; private set; } = new();
+
+    public bool SaveSlowdown(SlowdownThreshold threshold)
+    {
+        if (!SaveSettings(settings => settings with { Slowdown = threshold }))
+            return false;
+        Slowdown = threshold;
+        return true;
+    }
+
     private RunHistory.Entry? displayedRun;
     private HashSet<string>? comparisonNames;
     public ComparisonSummary? Comparison { get; private set; }

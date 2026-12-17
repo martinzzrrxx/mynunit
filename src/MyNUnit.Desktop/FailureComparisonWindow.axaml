@@ -1,0 +1,49 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:MyNUnit.Desktop"
+        x:Class="MyNUnit.Desktop.FailureComparisonWindow" Icon="/Assets/MyNUnit.png"
+        Title="Compare failures" Width="1080" Height="650" MinWidth="700" MinHeight="360"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource WorkspaceBackground}"
+        Foreground="{DynamicResource PrimaryText}" FontSize="13">
+    <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="16" RowSpacing="10">
+        <SelectableTextBlock x:Name="TestName" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="16" />
+        <TextBlock Grid.Row="1" x:Name="Summary" Classes="muted" />
+        <Grid Grid.Row="2" ColumnDefinitions="*,*" Margin="8,0,22,0">
+            <TextBlock x:Name="LeftTitle" FontWeight="SemiBold" />
+            <TextBlock Grid.Column="1" x:Name="RightTitle" FontWeight="SemiBold" />
+        </Grid>
+        <ListBox Grid.Row="3" x:Name="Lines" Background="{DynamicResource PanelBackground}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.Styles>
+                <Style Selector="ListBoxItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="Padding" Value="0" />
+                    <Setter Property="MinHeight" Value="20" />
+                </Style>
+                <Style Selector="Border.removed">
+                    <Setter Property="Background" Value="{DynamicResource ErrorSurface}" />
+                </Style>
+                <Style Selector="Border.added">
+                    <Setter Property="Background" Value="{DynamicResource SuccessBadgeBackground}" />
+                </Style>
+                <Style Selector="SelectableTextBlock">
+                    <Setter Property="TextWrapping" Value="Wrap" />
+                    <Setter Property="FontFamily" Value="Cascadia Code, Consolas, Menlo, monospace" />
+                </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="local:FailureLine">
+                    <Grid ColumnDefinitions="*,*">
+                        <Border Classes.removed="{Binding Changed}" Padding="8,3"
+                                BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,0,1,0">
+                            <SelectableTextBlock Text="{Binding Before}" />
+                        </Border>
+                        <Border Grid.Column="1" Classes.added="{Binding Changed}" Padding="8,3">
+                            <SelectableTextBlock Text="{Binding After}" />
+                        </Border>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </Grid>
+</Window>

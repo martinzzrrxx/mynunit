@@ -253,12 +253,76 @@ await session.Dispatch<int>(async () =>
                 while (label.Text is null or "Loading history…" or "Reading saved results…")
                     await Task.Delay(20, timeout.Token);
                 Require(label.Text.Contains("1 still failed"), label.Text);
+                historyDialog.Width = historyDialog.MinWidth;
+                historyDialog.Height = historyDialog.MinHeight;
+                historyDialog.RequestedThemeVariant = ThemeVariant.Dark;
+                Dispatcher.UIThread.RunJobs();
+                historyDialog.UpdateLayout();
+                Require(historyDialog.FindControl<ListBox>("Runs")!.Bounds.Height >= 48 &&
+                    historyDialog.FindControl<ListBox>("Rows")!.Bounds.Height >= 72 &&
+                    historyDialog.FindControl<TextBox>("Search")!.Bounds.Width >= 140 &&
+                    historyDialog.FindControl<StackPanel>("Highlights")!.IsEffectivelyVisible,
+                    "Run history lost controls at minimum window size.");
                 historyDialog.FindControl<ComboBox>("Filter")!.SelectedItem = "Still failed";
-                Require(historyDialog.FindControl<ListBox>("Rows")!.ItemCount == 1, "History filter did not show the failure.");
-                historyDialog.FindControl<ListBox>("Runs")!.SelectedIndex = 1;
-                var pin = historyDialog.FindControl<Button>("Pin")!;
-                pin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                while (!pin.IsEnabled)
+                var comparison = historyDialog.FindControl<ListBox>("Rows")!;
+                Require(comparison.ItemCount == 1, "History filter did not show the failure.");
+                comparison.SelectedIndex = 0;
+                var diff = (RunDifference)comparison.SelectedItem!;
+                Require(diff.Before!.Message.Contains("sample failure") && diff.After!.Stack.Length > 0 &&
+                    diff.DeltaSeconds.HasValue && diff.CanInspect,
+                    "The comparison did not load the original NUnit details.");
+                comparison.SelectedIndex = -1;
+                Dispatcher.UIThread.RunJobs();
+                var row = comparison.ContainerFromIndex(0)!.GetVisualDescendants().OfType<Border>()
+                    .Single(border => border.ContextMenu != null);
+                var point = row.TranslatePoint(new Point(20, 10), historyDialog)!.Value;
+                historyDialog.MouseDown(point, MouseButton.Right);
+                historyDialog.MouseUp(point, MouseButton.Right);
+                Dispatcher.UIThread.RunJobs();
+                var menu = row.ContextMenu!;
+                Require(menu.IsOpen && menu.Items[0] is MenuItem { IsEnabled: true }, "No failure context action.");
+                Tap(historyDialog, (MenuItem)menu.Items[0]!, new Point(20, 10));
+                var inspect = historyDialog.OwnedWindows.OfType<FailureComparisonWindow>().Single();
+                Require(inspect.FindControl<ListBox>("Lines")!.ItemCount > 2, "Failure comparison has no detail rows.");
+                inspect.Close();
+                Dispatcher.UIThread.RunJobs();
+                Tap(historyDialog, row, new Point(20, 10));
+                Tap(historyDialog, row, new Point(20, 10));
+                historyDialog.OwnedWindows.OfType<FailureComparisonWindow>().Single().Close();
+                historyDialog.FindControl<NumericUpDown>("PercentLimit")!.Value = 35;
+                historyDialog.FindControl<NumericUpDown>("TimeLimit")!.Value = 0.5m;
+                historyDialog.FindControl<Button>("SaveLimits")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(store.Load().Slowdown == new SlowdownThreshold(35, 0.5m), "Slowdown thresholds were not saved.");
+                var savedRuns = historyDialog.FindControl<ListBox>("Runs")!;
+                void ChooseRunAction(int index, string action)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    var target = savedRuns.ContainerFromIndex(index)!;
+                    var position = target.TranslatePoint(new Point(25, 12), historyDialog)!.Value;
+                    historyDialog.MouseDown(position, MouseButton.Right);
+                    historyDialog.MouseUp(position, MouseButton.Right);
+                    Dispatcher.UIThread.RunJobs();
+                    Require(savedRuns.SelectedIndex == index, "History menu targeted the wrong run.");
+                    var command = historyDialog.GetVisualDescendants().OfType<MenuItem>().Single(i => Equals(i.Header, action));
+                    Tap(historyDialog, command, new Point(20, 10));
+                }
+                ChooseRunAction(0, "Use as A");
+                ChooseRunAction(1, "Use as B");
+                Require(historyDialog.FindControl<ComboBox>("Baseline")!.SelectedIndex == 0 &&
+                    historyDialog.FindControl<ComboBox>("Comparison")!.SelectedIndex == 1, "History menu did not update A and B.");
+                ChooseRunAction(0, "View results");
+                var savedViewer = historyDialog.OwnedWindows.OfType<SavedRunWindow>().Single();
+                Require(savedViewer.Title!.Contains(runs[0].Run.ToString()), "Opened the wrong saved results.");
+                savedViewer.Close();
+                Dispatcher.UIThread.RunJobs();
+                var secondRun = savedRuns.ContainerFromIndex(1)!;
+                Tap(historyDialog, secondRun, new Point(25, 12));
+                Tap(historyDialog, secondRun, new Point(25, 12));
+                var doubleClicked = historyDialog.OwnedWindows.OfType<SavedRunWindow>().Single();
+                Require(doubleClicked.Title!.Contains(runs[1].Run.ToString()), "Double-click opened the wrong saved run.");
+                doubleClicked.Close();
+                ChooseRunAction(1, "Set baseline");
+                while (!savedRuns.IsEnabled)
                     await Task.Delay(20, timeout.Token);
                 Require(model.ListRuns().Single(row => row.Pinned).Run.File == legacy, "Baseline was not persisted.");
             }
@@ -432,6 +496,7 @@ await session.Dispatch<int>(async () =>
                 Require(restarted.Comparison?.Reference.StartsWith("Previous run") == true, "Baseline did not clear.");
                 Require(!restarted.ShowPreviousBuildBanner && restarted.Progress.Total == 1 && restarted.Progress.Failed == 1,
                     "Rerunning the previous failure did not replace the old results.");
+                Require(restarted.Slowdown == new SlowdownThreshold(35, 0.5m), "Restart lost the slowdown thresholds.");
             }
             finally
             {
@@ -1418,6 +1483,29 @@ static void VerifyRunDifferences()
         rows.Single(r => r.FullName == "f").Change == "Only in A" &&
         rows.Single(r => r.FullName == "g").Change == "Only in B" &&
         rows.Count(r => r.Change == "Ambiguous") == 3, "Run comparison classified results incorrectly.");
+    static RunResult Timed(decimal seconds) => new("Timed", "Passed", "", seconds);
+    var slow = new RunDifference("Timed", Timed(2), Timed(3.5m), "Unchanged");
+    var threshold = new SlowdownThreshold();
+    Require(slow.DeltaSeconds == 1.5m && slow.DeltaPercent == 75 && threshold.Matches(slow) &&
+        !threshold.Matches(slow with { After = Timed(3) }) &&
+        !threshold.Matches(slow with { Before = Timed(0.1m), After = Timed(0.3m) }) &&
+        !threshold.Matches(slow with { Before = Timed(10), After = Timed(12) }) &&
+        (slow with { Before = Timed(0) }).DeltaPercent == null && (slow with { After = null }).DeltaSeconds == null,
+        "Duration comparison ignored a threshold or divided by zero.");
+    var fast = slow with { Before = Timed(10), After = Timed(6) };
+    var missing = slow with { After = null };
+    var sample = new[] { missing, fast, slow };
+    Require(RunDifference.Sort(sample, "Largest increase").SequenceEqual([slow, fast, missing]) &&
+        RunDifference.Sort(sample, "Smallest % first").SequenceEqual([fast, slow, missing]) &&
+        (slow with { Slower = true }).Matches("Slowdowns") && !slow.Matches("Differences") &&
+        rows.Count(r => r.Matches("Changed outcomes")) == 3, "Comparison sorting or filtering lost its scope.");
+    var failure = new RunResult("x", "Failed", "", 1, "First", "one\ntwo");
+    var changed = RunDifference.Compare([failure], [failure with { Message = "Second", Stack = "one\nextra\ntwo" }]).Single();
+    var aligned = FailureLine.Align(failure.Stack, changed.After!.Stack).ToArray();
+    Require(changed.Matches("New reason") && changed.Matches("New stack") && changed.Matches("Still failed") &&
+        changed.Matches("Differences") &&
+        aligned is [{ Changed: false }, { Before: "", After: "extra", Changed: true }, { Changed: false }],
+        "A new error or inserted frame was not aligned correctly.");
 }
 
 static void VerifyDuplicateNames(string assemblyPath)

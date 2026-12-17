@@ -75,6 +75,7 @@ internal sealed partial class Workspace : Bindable
         try
         {
             var settings = this.settingsStore.Load();
+            Slowdown = settings.Slowdown;
             recentAssemblies = settings.RecentAssemblies;
             savedSelections = new(settings.AssemblySelections, AssemblyPaths);
             presets = settings.Presets;
@@ -926,15 +927,18 @@ internal sealed partial class Workspace : Bindable
         Progress.TestFinished(name, node, duration);
     }
 
+    internal static decimal? DurationSeconds(XElement result) =>
+        decimal.TryParse((string?)result.Attribute("duration"), NumberStyles.Float, CultureInfo.InvariantCulture,
+            out var seconds) && seconds >= 0 && seconds <= (decimal)TimeSpan.MaxValue.TotalSeconds ? seconds : null;
+
     private static string FormatTestDuration(XElement result)
     {
-        if (!double.TryParse((string?)result.Attribute("duration"), NumberStyles.Float, CultureInfo.InvariantCulture,
-                out var seconds) || !double.IsFinite(seconds) || seconds < 0)
+        if (DurationSeconds(result) is not { } seconds)
             return "";
         if (seconds >= 1)
             return $"{seconds:0.00} s";
         var milliseconds = seconds * 1000;
-        return milliseconds is > 0 and < 0.01 ? $"<{0.01:0.00} ms" : $"{milliseconds:0.##} ms";
+        return milliseconds is > 0 and < 0.01m ? $"<{0.01:0.00} ms" : $"{milliseconds:0.##} ms";
     }
 
     private async Task<bool> ExecuteAsync(string[]? names, Func<CancellationToken, Task<bool>> action)
