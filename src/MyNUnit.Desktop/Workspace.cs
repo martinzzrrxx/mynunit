@@ -56,6 +56,14 @@ internal sealed partial class Workspace : Bindable
     private string filterError = "";
     public string DuplicateNameError { get; private set; } = "";
     public bool HasDuplicateNames => DuplicateNameError.Length > 0;
+    private bool showPreviousBuildBanner;
+    public bool ShowPreviousBuildBanner
+    {
+        get => showPreviousBuildBanner;
+        private set => Set(ref showPreviousBuildBanner, value);
+    }
+
+    public void DismissPreviousBuildBanner() => ShowPreviousBuildBanner = false;
 
     public Workspace(SettingsStore? settingsStore = null)
     {
@@ -430,7 +438,7 @@ internal sealed partial class Workspace : Bindable
                 .CountBy(name => name, StringComparer.Ordinal).ToArray();
             if (replaceRun)
             {
-                try { restored = history.Load(path, monitor.Version, token); }
+                try { restored = history.Load(path, monitor.Version, tests, token); }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     restoreError = ex.Message;
@@ -472,6 +480,7 @@ internal sealed partial class Workspace : Bindable
             lastRun?.Dispose();
             storage.Dispose();
             lastRun = restored?.Artifacts;
+            ShowPreviousBuildBanner = restored?.PreviousBuild == true;
             storage = restored?.Storage ?? new LogStorage();
             runLog = restored?.Log ?? new LogRows(storage);
             testOutput = restored?.Output ?? new(StringComparer.Ordinal);
@@ -723,6 +732,7 @@ internal sealed partial class Workspace : Bindable
             return;
 
         lastRun?.Dispose();
+        ShowPreviousBuildBanner = false;
         var artifacts = new RunArtifacts(loadedAssembly, names.Length);
         lastRun = artifacts;
         Progress.SelectedTile = null;

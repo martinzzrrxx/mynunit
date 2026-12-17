@@ -162,6 +162,15 @@
         </Border>
 
         <StackPanel Grid.Row="1">
+            <Border IsVisible="{Binding ShowPreviousBuildBanner}" Background="{DynamicResource SkippedBadgeBackground}"
+                    BorderBrush="{DynamicResource SkippedBadgeBorder}" BorderThickness="3,0,0,0" Padding="12,5">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock Text="Showing matching results from a previous build. Logs and exports cover the original run."
+                               Foreground="{DynamicResource SkippedText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" x:Name="DismissPreviousBuildButton" Content="Dismiss" Classes="flat"
+                            Foreground="{DynamicResource SkippedText}" FontWeight="SemiBold" Click="DismissPreviousBuild" />
+                </Grid>
+            </Border>
             <Border IsVisible="{Binding HasDuplicateNames}" Background="{DynamicResource ErrorSurface}"
                     BorderBrush="{DynamicResource ErrorAccent}" BorderThickness="3,0,0,0" Padding="12,5">
                 <ScrollViewer MaxHeight="96" HorizontalScrollBarVisibility="Disabled">

@@ -207,7 +207,8 @@ await session.Dispatch<int>(async () =>
     {
         var folder = Directory.CreateTempSubdirectory("mynunit-rebuild-");
         var copy = Path.Combine(folder.FullName, Path.GetFileName(args[0]));
-        var model = new Workspace(new SettingsStore(Path.Combine(folder.FullName, "settings.json")));
+        var store = new SettingsStore(Path.Combine(folder.FullName, "settings.json"));
+        var model = new Workspace(store);
         var host = new MainWindow(model, null);
         host.Show();
         try
@@ -248,6 +249,15 @@ await session.Dispatch<int>(async () =>
             model.Search = "WritesAllOutput";
             await model.RunMatchedAsync();
             Require(model.Progress.Passed == 2, model.Status);
+            var history = new RunHistory(store.HistoryDirectory);
+            var kept = FindCases(model.TestTree).First().Case!;
+            using (var subset = history.Load(model.AssemblyPath, "rebuilt", [kept], timeout.Token))
+            {
+                Require(subset is { PreviousBuild: true, Tiles.Length: 1, Results.Count: 1 } &&
+                    subset.Results.ContainsKey(kept.FullName), "A removed test survived a rebuild.");
+            }
+            using (var ambiguous = history.Load(model.AssemblyPath, "rebuilt", [kept, kept], timeout.Token))
+                Require(ambiguous == null, "A duplicate name inherited a previous result.");
             model.AssemblyPath = copy;
             await model.DiscoverAsync();
             Require(model.Search == "" && model.IncludedCount == 1 && model.CanRunCheckedMatches &&
@@ -294,12 +304,13 @@ await session.Dispatch<int>(async () =>
             while (model.IsBusy)
                 await Task.Delay(25, timeout.Token);
             Require(!model.ShowAssemblyChange && !ReferenceEquals(tree, model.TestTree) && model.CanRun &&
-                !model.Progress.IsVisible && !model.CanRerun && !model.CanExportRun &&
+                model.ShowPreviousBuildBanner && model.Progress.Failed == 1 && model.CanRerun && model.CanExportRun &&
                 model.Search == "Writes" && model.IncludedCount == 1 &&
                 FindCases(model.TestTree).Count() == 3 && FindCases(model.TestTree).All(t => t.IsChecked) &&
                 FindCases(model.TestTree).Single(t => t.Name == "WritesAllOutput(3)").Parent!.CheckState == true,
                 $"Reload did not preserve test selection. {model.Status}");
             var added = FindCases(model.TestTree).Single(t => t.Name == "WritesAllOutput(3)");
+            Require(added.Outcome == "", "A newly discovered test inherited a previous result.");
             added.IsChecked = false;
             await model.DiscoverAsync();
             Require(FindCases(model.TestTree).Count(t => t.IsChecked) == 2 &&
@@ -312,10 +323,41 @@ await session.Dispatch<int>(async () =>
             await model.DiscoverAsync();
             Require(!FindCases(model.TestTree).Single(t => t.Name == added.Name).IsChecked,
                 "Individually checked tests were promoted to an entire group.");
+            model.Search = "";
+            Require(model.ShowPreviousBuildBanner &&
+                FindCases(model.TestTree).Single(t => t.Name == failed.Name).Outcome == "Failed",
+                "The previous failure was lost when the search changed.");
+            var dismiss = host.FindControl<Button>("DismissPreviousBuildButton")!;
+            Require(dismiss.IsEffectivelyVisible, "The previous build banner has no visible dismiss button.");
+            Tap(host, dismiss, new Point(8, 8));
+            Require(!dismiss.IsEffectivelyVisible && model.Progress.Failed == 1 && model.CanRerun &&
+                model.CanExportResult && FindCases(model.TestTree).Single(t => t.Name == failed.Name).Outcome == "Failed",
+                "Dismissing the banner should hide only the notice and retain the previous results.");
+            host.Close();
+            var restarted = new Workspace(store);
+            var reopened = new MainWindow(restarted, null);
+            reopened.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                while (restarted.IsBusy)
+                    await Task.Delay(25, timeout.Token);
+                Require(restarted.ShowPreviousBuildBanner && restarted.CanRerun && restarted.Progress.Failed == 1 &&
+                    FindCases(restarted.TestTree).Single(t => t.Name == failed.Name).Outcome == "Failed",
+                    $"Startup lost the previous build's failure. {restarted.Status}");
+                await restarted.RerunFailedAsync();
+                Require(!restarted.ShowPreviousBuildBanner && restarted.Progress.Total == 1 && restarted.Progress.Failed == 1,
+                    "Rerunning the previous failure did not replace the old results.");
+            }
+            finally
+            {
+                reopened.Close();
+            }
         }
         finally
         {
-            host.Close();
+            if (host.IsVisible)
+                host.Close();
             folder.Delete(recursive: true);
         }
     }
@@ -1033,7 +1075,7 @@ await session.Dispatch<int>(async () =>
             Require(restored.Source.BuildRoot == "build-root" && restored.Source.LocalRoot == workspace.Source.LocalRoot,
                 "Source path mapping was not restored.");
             RequireSelection();
-            Require(restored.Progress is { Completed: 1, Passed: 1 } && restored.CanExportResult &&
+            Require(!restored.ShowPreviousBuildBanner && restored.Progress is { Completed: 1, Passed: 1 } && restored.CanExportResult &&
                 restored.CanExportLog && restored.RunOutput.Count > 0, $"Last run not restored. {restored.Status}");
             using var restoredLog = new MemoryStream();
             await restored.ExportAsync(restoredLog, xml: false);

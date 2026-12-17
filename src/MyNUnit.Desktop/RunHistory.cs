@@ -15,7 +15,7 @@ internal sealed class RunHistory(string directory)
 
     internal sealed record Snapshot(RunArtifacts Artifacts, LogStorage Storage, LogRows Log,
         Dictionary<string, LogRows> Output, Dictionary<string, RunnerErrorCode> Codes,
-        RunTile[] Tiles, Dictionary<string, XElement> Results, TimeSpan Elapsed) : IDisposable
+        RunTile[] Tiles, Dictionary<string, XElement> Results, TimeSpan Elapsed, bool PreviousBuild) : IDisposable
     {
         public void Dispose()
         {
@@ -82,7 +82,7 @@ internal sealed class RunHistory(string directory)
         }
     }
 
-    public Snapshot? Load(string path, string? version, CancellationToken token)
+    public Snapshot? Load(string path, string? version, TestCase[] catalog, CancellationToken token)
     {
         var file = FileFor(path);
         if (version is null || !File.Exists(file))
@@ -92,8 +92,20 @@ internal sealed class RunHistory(string directory)
         Summary summary;
         using (var stream = Open("summary.json"))
             summary = JsonSerializer.Deserialize<Summary>(stream) ?? throw new InvalidDataException();
-        if (summary.Version != version)
-            return null;
+        var previousBuild = summary.Version != version;
+        HashSet<string>? matches = null;
+        if (previousBuild)
+        {
+            // NUnit IDs belong to the saved run. Only unambiguous full names survive a rebuild.
+            static IEnumerable<string> UniqueNames(IEnumerable<string> names) =>
+                names.CountBy(name => name, StringComparer.Ordinal)
+                    .Where(pair => pair.Value == 1 && pair.Key.Length > 0).Select(pair => pair.Key);
+
+            matches = UniqueNames(catalog.Select(test => test.FullName)).ToHashSet(StringComparer.Ordinal);
+            matches.IntersectWith(UniqueNames(summary.Cases.Select(test => test.FullName)));
+            if (matches.Count == 0)
+                return null;
+        }
         token.ThrowIfCancellationRequested();
         XDocument report;
         using (var stream = Open("results.xml"))
@@ -102,12 +114,14 @@ internal sealed class RunHistory(string directory)
         var byId = new Dictionary<string, XElement>(StringComparer.Ordinal);
         foreach (var test in report.Descendants("test-case"))
         {
+            if (matches != null && !matches.Contains((string?)test.Attribute("fullname") ?? ""))
+                continue;
             if ((string?)test.Attribute("fullname") is { } name)
                 results[name] = test;
             if ((string?)test.Attribute("id") is { } id)
                 byId[id] = test;
         }
-        var tiles = summary.Cases.Select(c =>
+        var tiles = summary.Cases.Where(c => matches == null || matches.Contains(c.FullName)).Select(c =>
         {
             var tile = new RunTile(c.FullName, c.Name, c.Id);
             var result = c.Id is null ? results.GetValueOrDefault(c.FullName) : byId.GetValueOrDefault(c.Id);
@@ -140,7 +154,7 @@ internal sealed class RunHistory(string directory)
                 output.Add(reader.ReadString(), ReadRows());
             using var export = zip.GetEntry("export.log")?.Open();
             var artifacts = new RunArtifacts(summary.FileStem, report.Root?.Name == "partial" ? null : report, export);
-            return new Snapshot(artifacts, storage, log, output, summary.Codes, tiles, results, summary.Elapsed);
+            return new Snapshot(artifacts, storage, log, output, summary.Codes, tiles, results, summary.Elapsed, previousBuild);
         }
         catch
         {
