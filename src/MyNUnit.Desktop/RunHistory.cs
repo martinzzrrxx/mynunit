@@ -6,16 +6,21 @@ using System.Xml.Linq;
 
 namespace MyNUnit.Desktop;
 
-// One replaceable archive per assembly. Never put test output in settings.json.
+internal sealed record HistoryRow(RunHistory.Entry Run, RunHistory.Totals? Stats, bool Pinned)
+{
+    public string Label => Stats == null ? "Unreadable" : Pinned ? "Baseline" : "";
+}
+
+// Keep the original single-run archive readable alongside immutable runs.
 internal sealed class RunHistory(string directory)
 {
-    private sealed record Case(string FullName, string Name, string? Id, string Outcome, string Duration);
+    private sealed record Case(string FullName, string Name, string? Id, string Outcome, string Duration, bool Ignored = false);
     private sealed record Summary(string Version, string FileStem, TimeSpan Elapsed, Case[] Cases,
         Dictionary<string, RunnerErrorCode> Codes);
 
     internal sealed record Snapshot(RunArtifacts Artifacts, LogStorage Storage, LogRows Log,
         Dictionary<string, LogRows> Output, Dictionary<string, RunnerErrorCode> Codes,
-        RunTile[] Tiles, Dictionary<string, XElement> Results, TimeSpan Elapsed, bool PreviousBuild) : IDisposable
+        RunTile[] Tiles, Dictionary<string, XElement> Results, TimeSpan Elapsed, bool PreviousBuild, Entry Entry) : IDisposable
     {
         public void Dispose()
         {
@@ -24,24 +29,117 @@ internal sealed class RunHistory(string directory)
         }
     }
 
-    private string FileFor(string path)
+    internal sealed record Entry(string File, DateTime Saved)
     {
-        var key = OperatingSystem.IsWindows() ? path.ToUpperInvariant() : path;
-        return Path.Combine(directory, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key))) + ".zip");
+        public override string ToString() => Saved.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss.fff");
     }
 
-    public async Task SaveAsync(string path, string version, RunArtifacts artifacts, RunProgress progress,
-        Dictionary<string, RunnerErrorCode> codes, LogRows log, Dictionary<string, LogRows> output)
+    internal sealed record Totals(int Total, int Passed, int Failed, int Skipped, TimeSpan Elapsed, string Version,
+        string? Scope = null)
     {
-        Directory.CreateDirectory(directory);
-        var destination = FileFor(path);
-        var temp = destination + $".{Guid.NewGuid():N}.tmp";
+        public string Duration => Elapsed.ToString(@"hh\:mm\:ss\.fff");
+    }
+
+    private static Totals Count(Case[] cases, TimeSpan elapsed, string version) =>
+        new(cases.Length, cases.Count(c => c.Outcome == "Passed"), cases.Count(c => c.Outcome == "Failed"),
+            cases.Count(c => c.Outcome is "Skipped" or "Ignored"), elapsed, version);
+
+    public HistoryRow[] ReadList(string path)
+    {
+        var runs = ListRuns(path);
+        var pinned = Baseline(path, runs);
+        return runs.Select(run =>
+        {
+            try
+            {
+                using var zip = ZipFile.OpenRead(run.File);
+                if (zip.GetEntry("totals.json") is { } totals)
+                {
+                    using var stream = totals.Open();
+                    return new HistoryRow(run, JsonSerializer.Deserialize<Totals>(stream), run == pinned);
+                }
+                var summary = ReadSummary(zip);
+                return new HistoryRow(run, Count(summary.Cases, summary.Elapsed, summary.Version), run == pinned);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+            {
+                return new HistoryRow(run, null, run == pinned);
+            }
+        }).ToArray();
+    }
+
+    public Entry? Baseline(string path, Entry[] runs)
+    {
+        var marker = Path.Combine(FolderFor(path), "baseline.txt");
+        if (!File.Exists(marker))
+            return null;
+        var name = File.ReadAllText(marker);
+        return runs.FirstOrDefault(run => Path.GetFileName(run.File) == name);
+    }
+
+    public void SetBaseline(string path, Entry? run)
+    {
+        var folder = Directory.CreateDirectory(FolderFor(path));
+        var marker = Path.Combine(folder.FullName, "baseline.txt");
+        if (run == null)
+        {
+            File.Delete(marker);
+            return;
+        }
+        if (!ListRuns(path).Contains(run))
+            throw new InvalidOperationException("The selected run is no longer available for this assembly.");
+        var temp = marker + $".{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(temp, Path.GetFileName(run.File));
+            File.Move(temp, marker, true);
+        }
+        finally { File.Delete(temp); }
+    }
+
+    private string FolderFor(string path)
+    {
+        var key = OperatingSystem.IsWindows() ? path.ToUpperInvariant() : path;
+        return Path.Combine(directory, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key))));
+    }
+
+    public Entry[] ListRuns(string path)
+    {
+        var folder = FolderFor(path);
+        var files = Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*.zip") : [];
+        if (File.Exists(folder + ".zip"))
+            files = files.Append(folder + ".zip");
+        return files.Select(file => new Entry(file, File.GetLastWriteTimeUtc(file)))
+            .OrderByDescending(entry => entry.Saved).ThenByDescending(entry => entry.File, StringComparer.Ordinal).ToArray();
+    }
+
+    private static Summary ReadSummary(ZipArchive zip)
+    {
+        using var stream = zip.GetEntry("summary.json")?.Open() ?? throw new InvalidDataException("Missing run summary.");
+        return JsonSerializer.Deserialize<Summary>(stream) ?? throw new InvalidDataException("Empty run summary.");
+    }
+
+    public static RunResult[] ReadResults(Entry entry)
+    {
+        using var zip = ZipFile.OpenRead(entry.File);
+        return ReadSummary(zip).Cases.Select(c => new RunResult(c.FullName, c.Ignored ? "Ignored" : c.Outcome, c.Duration)).ToArray();
+    }
+
+    public async Task<Entry> SaveAsync(string path, string version, RunArtifacts artifacts, RunProgress progress,
+        Dictionary<string, RunnerErrorCode> codes, LogRows log, Dictionary<string, LogRows> output, string scope)
+    {
+        var folder = Directory.CreateDirectory(FolderFor(path));
+        var destination = Path.Combine(folder.FullName, $"{DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}.zip");
+        var temp = destination + ".tmp";
         try
         {
             using (var zip = ZipFile.Open(temp, ZipArchiveMode.Create))
             {
                 Stream Create(string name) => zip.CreateEntry(name, CompressionLevel.Fastest).Open();
-                var cases = progress.Tiles.Select(t => new Case(t.FullName, t.Name, t.Id, t.Outcome, t.Duration)).ToArray();
+                var cases = progress.Tiles.Select(t => new Case(t.FullName, t.Name, t.Id, t.Outcome, t.Duration,
+                    (string?)t.Result?.Attribute("label") == "Ignored")).ToArray();
+                using (var stream = Create("totals.json"))
+                    JsonSerializer.Serialize(stream, Count(cases, progress.Elapsed, version) with { Scope = scope });
                 using (var stream = Create("summary.json"))
                     JsonSerializer.Serialize(stream, new Summary(version, artifacts.FileStem, progress.Elapsed, cases, codes));
                 using (var stream = Create("results.xml"))
@@ -71,10 +169,8 @@ internal sealed class RunHistory(string directory)
                     WriteRows(rows);
                 }
             }
-            File.Move(temp, destination, true);
-            foreach (var old in new DirectoryInfo(directory).GetFiles("*.zip")
-                .OrderByDescending(file => file.LastWriteTimeUtc).Skip(10))
-                old.Delete();
+            File.Move(temp, destination);
+            return new Entry(destination, File.GetLastWriteTimeUtc(destination));
         }
         finally
         {
@@ -84,15 +180,17 @@ internal sealed class RunHistory(string directory)
 
     public Snapshot? Load(string path, string? version, TestCase[] catalog, CancellationToken token)
     {
-        var file = FileFor(path);
-        if (version is null || !File.Exists(file))
+        if (version is null || ListRuns(path).FirstOrDefault() is not { } latest)
             return null;
-        using var zip = ZipFile.OpenRead(file);
+        return Open(latest, version, catalog, token);
+    }
+
+    public static Snapshot? Open(Entry latest, string? version = null, TestCase[]? catalog = null, CancellationToken token = default)
+    {
+        using var zip = ZipFile.OpenRead(latest.File);
         Stream Open(string name) => zip.GetEntry(name)?.Open() ?? throw new InvalidDataException(name);
-        Summary summary;
-        using (var stream = Open("summary.json"))
-            summary = JsonSerializer.Deserialize<Summary>(stream) ?? throw new InvalidDataException();
-        var previousBuild = summary.Version != version;
+        var summary = ReadSummary(zip);
+        var previousBuild = version != null && summary.Version != version;
         HashSet<string>? matches = null;
         if (previousBuild)
         {
@@ -101,7 +199,7 @@ internal sealed class RunHistory(string directory)
                 names.CountBy(name => name, StringComparer.Ordinal)
                     .Where(pair => pair.Value == 1 && pair.Key.Length > 0).Select(pair => pair.Key);
 
-            matches = UniqueNames(catalog.Select(test => test.FullName)).ToHashSet(StringComparer.Ordinal);
+            matches = UniqueNames(catalog!.Select(test => test.FullName)).ToHashSet(StringComparer.Ordinal);
             matches.IntersectWith(UniqueNames(summary.Cases.Select(test => test.FullName)));
             if (matches.Count == 0)
                 return null;
@@ -154,7 +252,7 @@ internal sealed class RunHistory(string directory)
                 output.Add(reader.ReadString(), ReadRows());
             using var export = zip.GetEntry("export.log")?.Open();
             var artifacts = new RunArtifacts(summary.FileStem, report.Root?.Name == "partial" ? null : report, export);
-            return new Snapshot(artifacts, storage, log, output, summary.Codes, tiles, results, summary.Elapsed, previousBuild);
+            return new Snapshot(artifacts, storage, log, output, summary.Codes, tiles, results, summary.Elapsed, previousBuild, latest);
         }
         catch
         {

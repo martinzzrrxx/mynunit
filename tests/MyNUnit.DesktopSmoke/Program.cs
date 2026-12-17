@@ -136,6 +136,7 @@ await session.Dispatch<int>(async () =>
         VerifyProgressGroups();
         VerifySkippedGroups();
         VerifyDuplicateNames(args[0]);
+        VerifyRunDifferences();
         VerifyHeatmap(window, workspace);
         await VerifySavedSettings();
         await VerifyAssemblyChanges();
@@ -229,12 +230,57 @@ await session.Dispatch<int>(async () =>
             model.SelectedNode = failed;
             await model.RunCheckedMatchesAsync();
             Require(model.Progress.Failed == 1 && model.CanRerun, model.Status);
+            var original = model.ListRuns().Single().Run.File;
+            var legacy = Path.GetDirectoryName(original) + ".zip";
+            File.Move(original, legacy);
+            using (var archive = ZipFile.Open(legacy, ZipArchiveMode.Update))
+                archive.GetEntry("totals.json")!.Delete();
+            Require(model.ListRuns().Single().Stats?.Failed == 1, "The previous archive format was not recognized.");
             model.Progress.FailuresOnly = true;
             await model.RunMatchedAsync();
             Require(model.Progress.Total == 1 && model.Progress.DisplayTiles.Single().Outcome == "Failed" &&
                 FindCases(model.TestTree).Single() is { IsChecked: true, Outcome: "Failed" } &&
                 model.SelectedNode?.Case == failed.Case, "A filtered run lost its scope, selection or result.");
             var summary = model.Progress.Summary;
+            var runs = model.ListRuns();
+            Require(runs.Length == 2 && runs[1].Run.File == legacy &&
+                model.Comparison?.Rows.Single().Change == "Still failed", "Two failures did not compare automatically.");
+            var historyDialog = new RunHistoryWindow(model);
+            historyDialog.Show(host);
+            try
+            {
+                var label = historyDialog.FindControl<TextBlock>("Summary")!;
+                while (label.Text is null or "Loading history…" or "Reading saved results…")
+                    await Task.Delay(20, timeout.Token);
+                Require(label.Text.Contains("1 still failed"), label.Text);
+                historyDialog.FindControl<ComboBox>("Filter")!.SelectedItem = "Still failed";
+                Require(historyDialog.FindControl<ListBox>("Rows")!.ItemCount == 1, "History filter did not show the failure.");
+                historyDialog.FindControl<ListBox>("Runs")!.SelectedIndex = 1;
+                var pin = historyDialog.FindControl<Button>("Pin")!;
+                pin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                while (!pin.IsEnabled)
+                    await Task.Delay(20, timeout.Token);
+                Require(model.ListRuns().Single(row => row.Pinned).Run.File == legacy, "Baseline was not persisted.");
+            }
+            finally { historyDialog.Close(); }
+            var viewer = new SavedRunWindow(runs[1]);
+            viewer.Show(host);
+            try
+            {
+                var header = viewer.FindControl<TextBlock>("Header")!;
+                while (header.Text == "Loading saved results…")
+                    await Task.Delay(20, timeout.Token);
+                Require(viewer.FindControl<SelectableTextBlock>("Details")!.Text?.Contains("sample failure") == true &&
+                    viewer.FindControl<LogView>("RunOutput")!.ItemCount > 0, $"Missing saved details. {header.Text}");
+            }
+            finally { viewer.Close(); }
+            model.Progress.Filter = OutcomeFilter.All;
+            model.FilterComparison("Regression");
+            Require(model.NoMatchingResults && !model.CanRun, "An empty comparison filter should show no matches.");
+            model.FilterComparison("Still failed");
+            Require(FindCases(model.TestTree).Single().Name == failed.Name, "Comparison filter selected the wrong case.");
+            model.FilterComparison(null);
+            model.Progress.FailuresOnly = true;
             var firstLog = string.Concat(model.RunOutput.Select(row => row.Raw));
             using var firstXml = new MemoryStream();
             await model.ExportAsync(firstXml, xml: true);
@@ -255,6 +301,22 @@ await session.Dispatch<int>(async () =>
             await model.RunMatchedAsync();
             Require(model.Progress.Passed == 2, model.Status);
             var history = new RunHistory(store.HistoryDirectory);
+            Require(model.ListRuns() is [{ Pinned: false, Stats.Scope: "Matching tests · Search: WritesAllOutput" }, { Pinned: false }] &&
+                model.Comparison?.Rows.Length == 0, "Disjoint runs or a different assembly inherited results or a baseline.");
+            var partialDialog = new RunHistoryWindow(model);
+            partialDialog.Show(host);
+            try
+            {
+                var label = partialDialog.FindControl<TextBlock>("Summary")!;
+                while (label.Text is null or "Loading history…" or "Reading saved results…")
+                    await Task.Delay(20, timeout.Token);
+                Require(label.Text.Contains("1 only in A") && label.Text.Contains("2 only in B"), label.Text);
+                partialDialog.FindControl<Button>("Swap")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                while (label.Text == "Reading saved results…")
+                    await Task.Delay(20, timeout.Token);
+                Require(label.Text.Contains("2 only in A") && label.Text.Contains("1 only in B"), label.Text);
+            }
+            finally { partialDialog.Close(); }
             var kept = FindCases(model.TestTree).First().Case!;
             using (var subset = history.Load(model.AssemblyPath, "rebuilt", [kept], timeout.Token))
             {
@@ -357,12 +419,17 @@ await session.Dispatch<int>(async () =>
                 Require(restarted.ShowPreviousBuildBanner && restarted.CanRerun && restarted.Progress.Failed == 1 &&
                     FindCases(restarted.TestTree).Single(t => t.Name == failed.Name).Outcome == "Failed",
                     $"Startup lost the previous build's failure. {restarted.Status}");
+                Require(restarted.Comparison?.Reference.StartsWith("Baseline") == true, "Restart lost the baseline.");
                 var restoredRoot = restarted.TestTree.Single();
                 Require(!restoredRoot.IsExpanded && restarted.ExplorerRows.Count == 1, "Startup reopened a collapsed root.");
                 restarted.ToggleGroup(restoredRoot);
                 Require(restoredRoot.Children.Single(child => child.Group?.Path == nested.Group!.Path).IsExpanded &&
                     restarted.ExplorerRows.Any(row => row.Depth > 1), "Startup lost a hidden child's expansion.");
                 await restarted.RerunFailedAsync();
+                Require(restarted.ListRuns().Length == 3 && restarted.Comparison?.Reference.StartsWith("Baseline") == true,
+                    "Rerun replaced an archive or ignored the pinned baseline.");
+                await restarted.SetBaselineAsync(null);
+                Require(restarted.Comparison?.Reference.StartsWith("Previous run") == true, "Baseline did not clear.");
                 Require(!restarted.ShowPreviousBuildBanner && restarted.Progress.Total == 1 && restarted.Progress.Failed == 1,
                     "Rerunning the previous failure did not replace the old results.");
             }
@@ -953,6 +1020,10 @@ await session.Dispatch<int>(async () =>
         void VerifyExportMenu(bool hasXml)
         {
             var export = window.FindControl<Button>("ExportRunButton")!;
+            var history = window.FindControl<Button>("HistoryButton")!;
+            Require(rerunButton.Bounds.X < runButton.Bounds.X && runButton.Bounds.X < history.Bounds.X &&
+                history.Bounds.X < export.Bounds.X && history.Content is PathIcon && ToolTip.GetTip(history) is string,
+                "Expected rerun and run before the history icon and export button.");
             Require(export.IsEnabled && export.FindAncestorOfType<TabControl>() is null,
                 "Export should be available from the global toolbar.");
             Tap(window, export, new Point(12, 12));
@@ -1330,6 +1401,23 @@ static void VerifyLogStorage()
         Require(path is not null && File.Exists(path), "Expected a temporary log file.");
     }
     Require(!File.Exists(path), "Closing the log did not clean up its temporary file.");
+}
+
+static void VerifyRunDifferences()
+{
+    static RunResult Test(string name, string outcome) => new(name, outcome, "");
+    var rows = RunDifference.Compare(
+        [Test("a", "Passed"), Test("b", "Failed"), Test("c", "Failed"), Test("d", "Passed"),
+         Test("e", "Failed"), Test("f", "Failed"), Test("dup", "Failed"), Test("dup", "Passed")],
+        [Test("b", "Passed"), Test("a", "Failed"), Test("c", "Failed"), Test("d", "Passed"),
+         Test("e", "Stopped"), Test("g", "Failed"), Test("dup", "Passed")]);
+    Require(rows[0].Change == "Regression" && rows[1].Change == "Fixed" &&
+        rows.Single(r => r.FullName == "c").Change == "Still failed" &&
+        rows.Single(r => r.FullName == "d").Change == "Unchanged" &&
+        rows.Single(r => r.FullName == "e").Change == "Changed" &&
+        rows.Single(r => r.FullName == "f").Change == "Only in A" &&
+        rows.Single(r => r.FullName == "g").Change == "Only in B" &&
+        rows.Count(r => r.Change == "Ambiguous") == 3, "Run comparison classified results incorrectly.");
 }
 
 static void VerifyDuplicateNames(string assemblyPath)

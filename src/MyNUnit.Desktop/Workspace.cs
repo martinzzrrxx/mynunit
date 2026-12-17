@@ -53,7 +53,7 @@ internal sealed partial class Workspace : Bindable
     private TestNode? outsideFilter;
     private bool outcomeFilterDirty;
     private string? hiddenSelection;
-    public bool NoMatchingResults => Progress.IsFiltered && matches.Length == 0 && outsideFilter is null;
+    public bool NoMatchingResults => (Progress.IsFiltered || HasComparisonFilter) && matches.Length == 0 && outsideFilter is null;
     private string status = "Open a test assembly to discover its tests.";
     private string filterError = "";
     public string DuplicateNameError { get; private set; } = "";
@@ -210,7 +210,7 @@ internal sealed partial class Workspace : Bindable
         if (index < 0 || group.IsTest)
             return;
         group.IsExpanded = !group.IsExpanded;
-        if (remember && !Progress.IsFiltered && group.Group is { } suite)
+        if (remember && !Progress.IsFiltered && !HasComparisonFilter && group.Group is { } suite)
         {
             var expansion = string.IsNullOrWhiteSpace(Search) ? groupExpansion : searchExpansion;
             expansion[suite.Path] = group.IsExpanded;
@@ -263,6 +263,7 @@ internal sealed partial class Workspace : Bindable
     public bool CanExportResult => !IsBusy && lastRun?.HasResult == true;
     public bool CanExportLog => !IsBusy && lastRun?.HasLog == true;
     public bool CanExportRun => CanExportResult || CanExportLog;
+    public bool CanViewHistory => !IsBusy && loadedAssembly != null;
     public string ExportFileStem => lastRun?.FileStem ?? "MyNUnit";
     public RunProgress Progress { get; } = new();
     public ProcessUsage Usage { get; } = new();
@@ -394,7 +395,9 @@ internal sealed partial class Workspace : Bindable
         }
     }
 
-    private string ResultMessage(XElement result)
+    private string ResultMessage(XElement result) => ResultMessage(result, failureCodes);
+
+    internal static string ResultMessage(XElement result, Dictionary<string, RunnerErrorCode> failureCodes)
     {
         var parts = new List<string>();
         if ((string?)result.Attribute("id") is { } id && failureCodes.TryGetValue(id, out var error))
@@ -426,6 +429,7 @@ internal sealed partial class Workspace : Bindable
             return (resolved, new AssemblyMonitor(resolved));
         }, token);
         token.ThrowIfCancellationRequested();
+        FilterComparison(null);
         SaveSelection();
         string? report = null;
         var runtime = "";
@@ -543,6 +547,8 @@ internal sealed partial class Workspace : Bindable
             Status += $" Last run: {Progress.Completed:N0} completed · {Progress.Failed:N0} failed";
         if (restoreError != null)
             Status += $" Could not restore last run: {restoreError}";
+        if (replaceRun)
+            await UpdateComparisonAsync(restored?.Entry);
         SaveSettings(settings => settings with
         {
             RecentAssemblies = settings.RecentAssemblies.Prepend(path).Distinct(AssemblyPaths).Take(10).ToArray()
@@ -702,16 +708,16 @@ internal sealed partial class Workspace : Bindable
         return path;
     }
 
-    public Task RunMatchedAsync() => RunAsync(matches.Select(test => test.FullName).ToArray());
+    public Task RunMatchedAsync() => RunAsync(matches.Select(test => test.FullName).ToArray(), "Matching tests");
 
-    public Task RunNodeAsync(TestNode node) => RunAsync(CaseNames(node).Where(visibleTests.ContainsKey).ToArray());
+    public Task RunNodeAsync(TestNode node) => RunAsync(CaseNames(node).Where(visibleTests.ContainsKey).ToArray(), node.Name);
 
     private static IEnumerable<string> CaseNames(TestNode node) => node.Case is { } test
         ? [test.FullName] : node.Children.SelectMany(CaseNames);
 
-    public Task RunCheckedMatchesAsync() => RunAsync(CheckedMatches());
+    public Task RunCheckedMatchesAsync() => RunAsync(CheckedMatches(), "Checked tests");
 
-    public Task RerunFailedAsync() => RunAsync(results.Where(pair => IsFailed(pair.Value)).Select(pair => pair.Key).ToArray());
+    public Task RerunFailedAsync() => RunAsync(results.Where(pair => IsFailed(pair.Value)).Select(pair => pair.Key).ToArray(), null);
 
     public void Stop() => operation?.Cancel();
 
@@ -748,11 +754,29 @@ internal sealed partial class Workspace : Bindable
     private string[] CheckedMatches() => matches.Where(test => checkedTests.Contains(test.FullName))
         .Select(test => test.FullName).ToArray();
 
-    private async Task RunAsync(string[] names)
+    private async Task RunAsync(string[] names, string? scope)
     {
         if (loadedAssembly is null || loadedAssembly != AssemblyPath || IsBusy || names.Length == 0)
             return;
 
+        if (scope == null)
+            scope = "Rerun failed";
+        else
+        {
+            if (Search.Length > 0) scope += $" · Search: {Search}";
+            if (HasAdvancedRule) scope += $" · Rule: {AdvancedRule}";
+            else
+            {
+                var included = CategoryNames(1);
+                var excluded = CategoryNames(2);
+                if (included.Length > 0) scope += $" · Include {(MatchAll ? "all" : "any")}: {string.Join(", ", included)}";
+                if (excluded.Length > 0) scope += $" · Exclude: {string.Join(", ", excluded)}";
+            }
+            if (Progress.IsFiltered) scope += $" · {Progress.Filter}";
+            if (HasComparisonFilter) scope += $" · {ComparisonFilter}";
+        }
+        FilterComparison(null);
+        await UpdateComparisonAsync(null);
         lastRun?.Dispose();
         ShowPreviousBuildBanner = false;
         var artifacts = new RunArtifacts(loadedAssembly, names.Length);
@@ -852,11 +876,13 @@ internal sealed partial class Workspace : Bindable
             Status += $" · Log capture incomplete: {logError}";
         try
         {
-            if (assemblyMonitor is { Changed: false, Version: { } version })
+            if (assemblyMonitor is { } monitor)
             {
                 foreach (var rows in testOutput.Values)
                     rows.Publish();
-                await Task.Run(() => history.SaveAsync(loadedAssembly, version, artifacts, Progress, failureCodes, runLog, testOutput));
+                var version = monitor.Changed ? "" : monitor.Version ?? "";
+                var saved = await Task.Run(() => history.SaveAsync(loadedAssembly, version, artifacts, Progress, failureCodes, runLog, testOutput, scope));
+                await UpdateComparisonAsync(saved);
             }
         }
         catch (Exception ex)
@@ -1050,7 +1076,7 @@ internal sealed partial class Workspace : Bindable
             else
                 SelectedNode = row;
         }
-        else if (Progress.IsFiltered)
+        else if (Progress.IsFiltered || HasComparisonFilter)
         {
             hiddenSelection = name;
             SelectedNode = null;
@@ -1058,13 +1084,14 @@ internal sealed partial class Workspace : Bindable
     }
 
     private void ApplyFilter() => ShowExplorer(BuildExplorer(catalog, CurrentSelection(), results,
-        outcomeFilter: Progress.Filter));
+        outcomeFilter: Progress.Filter, comparison: comparisonNames));
 
     private sealed record Explorer(TestCase[] Matches, List<TestNode> Roots,
         Dictionary<string, TestNode> Leaves, AvaloniaList<TestNode> Rows, string Error);
 
     private Explorer BuildExplorer(TestCase[] tests, AssemblySelection selection,
-        Dictionary<string, XElement>? previousResults, CancellationToken token = default, OutcomeFilter outcomeFilter = OutcomeFilter.All)
+        Dictionary<string, XElement>? previousResults, CancellationToken token = default, OutcomeFilter outcomeFilter = OutcomeFilter.All,
+        HashSet<string>? comparison = null)
     {
         var query = selection.Search.Trim();
         var selected = selection.CheckedTests.ToHashSet(StringComparer.Ordinal);
@@ -1079,6 +1106,7 @@ internal sealed partial class Workspace : Bindable
                     (include.Length == 0 || (selection.MatchAll ? include.All(test.Categories.Contains) : include.Any(test.Categories.Contains))))
                 : new CategoryExpression(selection.AdvancedRule).Parse();
             filtered = tests.Where(test =>
+                (comparison == null || comparison.Contains(test.FullName)) &&
                 (outcomeFilter == OutcomeFilter.All || outcomeFilter.Matches(previousResults?.GetValueOrDefault(test.FullName))) &&
                 test.FullName.Contains(query, StringComparison.OrdinalIgnoreCase) && filter(test))
                 .ToArray();
@@ -1107,7 +1135,7 @@ internal sealed partial class Workspace : Bindable
                     node = new TestNode(group.Name, parent: parent)
                     {
                         Group = group,
-                        IsExpanded = outcomeFilter != OutcomeFilter.All ||
+                        IsExpanded = comparison != null || outcomeFilter != OutcomeFilter.All ||
                             expansion.GetValueOrDefault(group.Path, siblings == roots || revealMatches)
                     };
                     siblings.Add(node);
@@ -1189,7 +1217,7 @@ internal sealed partial class Workspace : Bindable
             .Select(suite => suite.Element("failure")).FirstOrDefault(failure => failure is not null)
         : null;
 
-    private static string? FailureStack(XElement test)
+    internal static string? FailureStack(XElement test)
     {
         var stack = test.Element("failure")?.Element("stack-trace")?.Value;
         return string.IsNullOrWhiteSpace(stack) ? FixtureFailure(test)?.Element("stack-trace")?.Value : stack;
@@ -1241,6 +1269,7 @@ internal sealed partial class Workspace : Bindable
         Notify(nameof(CanExportResult));
         Notify(nameof(CanExportLog));
         Notify(nameof(CanExportRun));
+        Notify(nameof(CanViewHistory));
         Notify(nameof(ExportFileStem));
     }
 

@@ -1,0 +1,52 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:MyNUnit.Desktop"
+        x:Class="MyNUnit.Desktop.SavedRunWindow" Icon="/Assets/MyNUnit.png"
+        Width="1050" Height="680" MinWidth="740" MinHeight="420" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WorkspaceBackground}" Foreground="{DynamicResource PrimaryText}" FontSize="13">
+    <Grid Margin="16" RowDefinitions="Auto,*" RowSpacing="12">
+        <StackPanel Spacing="4">
+            <TextBlock x:Name="Header" FontWeight="SemiBold" Text="Loading saved results…" TextWrapping="Wrap" />
+            <TextBlock x:Name="Scope" Classes="muted" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <Grid Grid.Row="1" ColumnDefinitions="*,6,*">
+            <Grid RowDefinitions="Auto,*" RowSpacing="8">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <TextBox x:Name="Search" PlaceholderText="Filter by full test name" />
+                    <ComboBox x:Name="Outcome" Grid.Column="1" MinWidth="120" />
+                </Grid>
+                <ListBox Grid.Row="1" x:Name="Tests" Background="{DynamicResource PanelBackground}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.Styles>
+                        <Style Selector="ListBoxItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        </Style>
+                    </ListBox.Styles>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="local:RunTile">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" ToolTip.Tip="{Binding Summary}">
+                                <local:OutcomeIcon Outcome="{Binding Outcome}" />
+                                <TextBlock Grid.Column="1" Text="{Binding FullName}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="2" Text="{Binding Duration}" Classes="muted" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+            <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+            <TabControl Grid.Column="2">
+                <TabItem Header="Details">
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                        <SelectableTextBlock x:Name="Details" Margin="8" TextWrapping="Wrap" />
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Test output">
+                    <local:LogView x:Name="TestOutput" Classes="log" />
+                </TabItem>
+                <TabItem Header="Run output">
+                    <local:LogView x:Name="RunOutput" Classes="log" />
+                </TabItem>
+            </TabControl>
+        </Grid>
+    </Grid>
+</Window>

@@ -1,4 +1,5 @@
 <Application xmlns="https://github.com/avaloniaui"
+             xmlns:local="using:MyNUnit.Desktop"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="MyNUnit.Desktop.App">
     <Application.Resources>
@@ -402,6 +403,23 @@
         </Style>
         <Style Selector="GridSplitter.hsplit:pointerover /template/ Border > Border">
             <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="ListBox.log">
+            <Setter Property="Background" Value="{DynamicResource SourceBackground}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ItemTemplate">
+                <DataTemplate x:DataType="local:LogRow">
+                    <TextBlock Text="{Binding Text}" FontFamily="Cascadia Code, Consolas, Menlo, monospace"
+                               FontSize="12" TextWrapping="Wrap" />
+                </DataTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ListBox.log ListBoxItem">
+            <Setter Property="Padding" Value="5,1" />
+            <Setter Property="MinHeight" Value="18" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="CornerRadius" Value="0" />
         </Style>
     </Application.Styles>
 </Application>

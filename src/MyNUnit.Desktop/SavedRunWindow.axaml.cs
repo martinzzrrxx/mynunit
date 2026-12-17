@@ -1,0 +1,70 @@
+using Avalonia.Controls;
+
+namespace MyNUnit.Desktop;
+
+internal sealed partial class SavedRunWindow : Window
+{
+    private RunHistory.Snapshot? snapshot;
+    private bool closed;
+
+    public SavedRunWindow(HistoryRow row)
+    {
+        InitializeComponent();
+        Title = $"Saved results · {row.Run}";
+        Scope.Text = row.Stats?.Scope;
+        ToolTip.SetTip(Scope, Scope.Text);
+        Scope.IsVisible = Scope.Text != null;
+        Closed += (_, _) =>
+        {
+            closed = true;
+            snapshot?.Dispose();
+        };
+        Opened += async (_, _) =>
+        {
+            try
+            {
+                snapshot = await Task.Run(() => RunHistory.Open(row.Run));
+                if (closed || snapshot == null)
+                {
+                    snapshot?.Dispose();
+                    return;
+                }
+                Header.Text = $"{snapshot.Artifacts.FileStem}  ·  {snapshot.Tiles.Length:N0} tests  ·  {row.Stats?.Duration}";
+                RunOutput.ItemsSource = snapshot.Log.Rows;
+                Outcome.ItemsSource = snapshot.Tiles.Select(t => t.Outcome).Distinct().Order().Prepend("All outcomes").ToArray();
+                Outcome.SelectedIndex = 0;
+                Outcome.SelectionChanged += (_, _) => Filter();
+                Search.TextChanged += (_, _) => Filter();
+                Tests.SelectionChanged += (_, _) => SelectTest();
+                Filter();
+            }
+            catch (Exception ex) { Header.Text = $"Could not open saved results. {ex.Message}"; }
+        };
+    }
+
+    private void Filter()
+    {
+        var query = Search.Text?.Trim() ?? "";
+        var matches = snapshot!.Tiles.Where(t => (Outcome.SelectedIndex == 0 || t.Outcome == Outcome.SelectedItem as string) &&
+            t.FullName.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        Tests.ItemsSource = matches;
+        Tests.SelectedIndex = matches.Length > 0 ? 0 : -1;
+        SelectTest();
+    }
+
+    private void SelectTest()
+    {
+        var tile = Tests.SelectedItem as RunTile;
+        Details.Text = tile?.Summary ?? "No tests match these filters.";
+        TestOutput.ItemsSource = null;
+        if (tile == null || snapshot == null)
+            return;
+        TestOutput.ItemsSource = snapshot.Output.GetValueOrDefault(tile.Id ?? tile.FullName)?.Rows;
+        if (tile.Result is { } result)
+        {
+            var message = Workspace.ResultMessage(result, snapshot.Codes);
+            var stack = Workspace.FailureStack(result);
+            Details.Text = $"{tile.Summary}\n\n{message}\n{stack}".TrimEnd();
+        }
+    }
+}

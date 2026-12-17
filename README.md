@@ -71,9 +71,19 @@ After a rebuild, a banner identifies results from the previous build. Choose **D
 
 MyNUnit restores only tests whose full names are unique in both the saved run and the current assembly. New or renamed tests appear as unrun. Removed tests are excluded from progress and **Rerun failed**. The run log, elapsed time, and exports still describe the original run. Starting a new run clears the banner and replaces the displayed results.
 
-MyNUnit stores one compressed run per assembly path for up to ten recently run assemblies. These archives include test logs and may contain sensitive output. To remove them on Windows, close MyNUnit and delete the contents of `%LOCALAPPDATA%\MyNUnit\LastRuns`. Manually exported files and settings are stored separately.
-
 After a rebuild, click **Reload** in the red **Test Assembly changed** banner to refresh the test list. MyNUnit keeps your filters and any checked tests that still exist. Reloading does not start a run.
+
+## Run history and comparisons
+
+Open **History** to see saved runs for the loaded assembly, newest first. Select a run and choose **View results** to search its tests, inspect failures and stack traces, or read test and run output without replacing the current run. Stopped runs retain the results collected before cancellation.
+
+Use **Set baseline** to pin a reference run for this assembly. **Clear baseline** returns to comparing each new run with the preceding run. The main window shows regressions (passed → failed), fixes (failed → passed), and tests that failed in both runs. Click a count to narrow the test tree within the current filters, then choose **Clear** to return. When the displayed run is itself the baseline, the next run starts automatic comparison.
+
+To compare any two runs, select each in turn and choose **Use as A** for the reference and **Use as B** for the comparison. **Swap** reverses the direction. These choices leave the pinned baseline unchanged. **Differences** excludes unchanged results, including repeated failures. Select **Still failed** to inspect repeated failures, or **All tests** to see every result and duration.
+
+Comparisons use case-sensitive full test names. Tests missing from one run appear under **Only in A** or **Only in B**, which can happen after a partial rerun. Duplicate names appear as **Ambiguous**. Skipped, stopped, interrupted and unrun cases never count as fixes or regressions.
+
+MyNUnit keeps separate compressed archives by assembly path, including the last archive saved by older versions. They contain potentially sensitive logs and accumulate until removed. On Windows, close MyNUnit before removing archives under `%LOCALAPPDATA%\MyNUnit\LastRuns`. Manually exported files and settings are stored separately.
 
 ## Run from the command line
 

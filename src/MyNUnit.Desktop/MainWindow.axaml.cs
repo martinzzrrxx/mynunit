@@ -22,6 +22,19 @@ internal sealed partial class MainWindow : Window
         this.workspace = workspace;
         InitializeComponent();
         DataContext = workspace;
+        // The comparison strip can appear after the failure preview has been laid out.
+        SourceScroll.SizeChanged += (_, e) =>
+        {
+            if (e.PreviousSize.Height <= 0 || !SourceScroll.IsVisible)
+                return;
+            var target = workspace.Source.Lines.FirstOrDefault(line => line.IsTarget);
+            if (target == null)
+                return;
+            var center = (target.Number - workspace.Source.Lines[0].Number + 0.5) * SourceCode.LineHeight;
+            var offset = SourceScroll.Offset;
+            if (Math.Abs(center - offset.Y - e.PreviousSize.Height / 2) <= 2)
+                SourceScroll.Offset = new Vector(offset.X, center - e.NewSize.Height / 2);
+        };
         this.updates = updates;
         if (updates is not null)
         {
@@ -191,6 +204,15 @@ internal sealed partial class MainWindow : Window
             await workspace.RunCheckedMatchesAsync();
         else
             await workspace.RunMatchedAsync();
+    }
+
+    private void FilterComparison(object? sender, RoutedEventArgs e) =>
+        workspace.FilterComparison((sender as Button)?.Tag as string);
+
+    private async void ShowHistory(object? sender, RoutedEventArgs e)
+    {
+        var dialog = new RunHistoryWindow(workspace) { RequestedThemeVariant = workspace.ColorThemeVariant };
+        await dialog.ShowDialog(this);
     }
 
     private async void RerunFailed(object? sender, RoutedEventArgs e) => await workspace.RerunFailedAsync();

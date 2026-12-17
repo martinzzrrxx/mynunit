@@ -1,0 +1,111 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:MyNUnit.Desktop"
+        x:Class="MyNUnit.Desktop.RunHistoryWindow" Icon="/Assets/MyNUnit.png"
+        Width="1040" Height="760" MinWidth="820" MinHeight="570" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WorkspaceBackground}" Foreground="{DynamicResource PrimaryText}" FontSize="13">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="18" RowSpacing="10">
+        <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Run history" FontSize="20" FontWeight="SemiBold" />
+                <TextBlock Grid.Column="1" x:Name="CountLabel" Classes="muted" VerticalAlignment="Center" />
+            </Grid>
+            <Grid ColumnDefinitions="2.6*,*,*,*,*,1.4*,1.1*" Margin="12,0,26,0">
+                <TextBlock Text="Saved" Classes="muted" />
+                <TextBlock Grid.Column="1" Text="Total" Classes="muted" />
+                <TextBlock Grid.Column="2" Text="Passed" Classes="muted" />
+                <TextBlock Grid.Column="3" Text="Failed" Classes="muted" />
+                <TextBlock Grid.Column="4" Text="Skipped" Classes="muted" />
+                <TextBlock Grid.Column="5" Text="Elapsed" Classes="muted" />
+            </Grid>
+            <ListBox x:Name="Runs" Height="128" Background="{DynamicResource PanelBackground}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.Styles>
+                    <Style Selector="ListBoxItem">
+                        <Setter Property="Padding" Value="10,4" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    </Style>
+                </ListBox.Styles>
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="local:HistoryRow">
+                        <Grid ColumnDefinitions="2.6*,*,*,*,*,1.4*,1.1*" ToolTip.Tip="{Binding Stats.Version}">
+                            <TextBlock Text="{Binding Run}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Stats.Total}" />
+                            <TextBlock Grid.Column="2" Text="{Binding Stats.Passed}" Foreground="{DynamicResource SuccessText}" />
+                            <TextBlock Grid.Column="3" Text="{Binding Stats.Failed}" Foreground="{DynamicResource ErrorText}" />
+                            <TextBlock Grid.Column="4" Text="{Binding Stats.Skipped}" />
+                            <TextBlock Grid.Column="5" Text="{Binding Stats.Duration}" />
+                            <TextBlock Grid.Column="6" Text="{Binding Label}" FontWeight="SemiBold" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="ViewRun" Content="View results" IsEnabled="False" />
+                <Button x:Name="Pin" Content="Set baseline" IsEnabled="False" />
+                <Button x:Name="UseA" Content="Use as A" IsEnabled="False" />
+                <Button x:Name="UseB" Content="Use as B" IsEnabled="False" />
+                <TextBlock x:Name="PinLabel" Classes="muted" VerticalAlignment="Center" />
+            </StackPanel>
+        </StackPanel>
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,*" ColumnSpacing="12">
+            <StackPanel Spacing="5">
+                <TextBlock Text="A · Reference" FontWeight="SemiBold" />
+                <ComboBox x:Name="Baseline" HorizontalAlignment="Stretch" PlaceholderText="No earlier run" />
+                <TextBlock x:Name="BeforeSummary" Classes="muted" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="1" x:Name="Swap" Content="Swap" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="2" Spacing="5">
+                <TextBlock Text="B · Comparison" FontWeight="SemiBold" />
+                <ComboBox x:Name="Comparison" HorizontalAlignment="Stretch" PlaceholderText="No saved runs" />
+                <TextBlock x:Name="AfterSummary" Classes="muted" TextWrapping="Wrap" />
+            </StackPanel>
+        </Grid>
+        <TextBlock Grid.Row="2" x:Name="Summary" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <ComboBox x:Name="Filter" Width="170" />
+            <TextBox Grid.Column="1" x:Name="Search" PlaceholderText="Filter by full test name" />
+            <TextBlock Grid.Column="2" x:Name="RowCount" VerticalAlignment="Center" Classes="muted" />
+        </Grid>
+        <Border Grid.Row="4" Background="{DynamicResource PanelBackground}" CornerRadius="6"
+                BorderBrush="{DynamicResource PanelDivider}" BorderThickness="1">
+            <Grid RowDefinitions="Auto,*">
+                <Grid ColumnDefinitions="*,156,156,108" Margin="12,9,24,9">
+                    <TextBlock Text="Test" Classes="muted" />
+                    <TextBlock Grid.Column="1" Text="A · Result / time" Classes="muted" />
+                    <TextBlock Grid.Column="2" Text="B · Result / time" Classes="muted" />
+                    <TextBlock Grid.Column="3" Text="Change" Classes="muted" />
+                </Grid>
+                <ListBox Grid.Row="1" x:Name="Rows" Background="Transparent" BorderThickness="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.Styles>
+                        <Style Selector="TextBlock.regression">
+                            <Setter Property="Foreground" Value="{DynamicResource ErrorText}" />
+                        </Style>
+                        <Style Selector="TextBlock.fixed">
+                            <Setter Property="Foreground" Value="{DynamicResource SuccessText}" />
+                        </Style>
+                        <Style Selector="ListBoxItem">
+                            <Setter Property="Padding" Value="10,6" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        </Style>
+                    </ListBox.Styles>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="local:RunDifference">
+                            <Grid ColumnDefinitions="*,156,156,108">
+                                <TextBlock Text="{Binding FullName}" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"
+                                           ToolTip.Tip="{Binding FullName}" />
+                                <TextBlock Grid.Column="1" Text="{Binding BeforeText}" />
+                                <TextBlock Grid.Column="2" Text="{Binding AfterText}" />
+                                <TextBlock Grid.Column="3" Text="{Binding Change}" FontWeight="SemiBold"
+                                           Classes.regression="{Binding Regression}" Classes.fixed="{Binding Fixed}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Grid.Row="1" x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="muted" />
+            </Grid>
+        </Border>
+        <SelectableTextBlock Grid.Row="5" x:Name="Detail" TextWrapping="Wrap" MaxLines="3" Classes="muted" />
+    </Grid>
+</Window>
