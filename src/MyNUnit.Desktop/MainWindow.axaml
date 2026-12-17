@@ -161,17 +161,25 @@
             </Grid>
         </Border>
 
-        <Border Grid.Row="1" IsVisible="{Binding ShowAssemblyChange}" Background="{DynamicResource ErrorSurface}"
-                BorderBrush="{DynamicResource ErrorAccent}" BorderThickness="3,0,0,0" Padding="12,3">
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                <TextBlock Text="Test Assembly changed" Foreground="{DynamicResource ErrorText}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{Binding LoadedAssemblyName}" ToolTip.Tip="{Binding LoadedAssemblyPath}"
-                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                <Button Grid.Column="2" x:Name="ReloadAssemblyButton" Content="Reload" Classes="flat" Foreground="{DynamicResource ErrorText}" FontWeight="SemiBold"
-                        Click="ReloadAssembly" ToolTip.Tip="Rediscover tests without running them" />
-            </Grid>
-        </Border>
-
+        <StackPanel Grid.Row="1">
+            <Border IsVisible="{Binding HasDuplicateNames}" Background="{DynamicResource ErrorSurface}"
+                    BorderBrush="{DynamicResource ErrorAccent}" BorderThickness="3,0,0,0" Padding="12,5">
+                <ScrollViewer MaxHeight="96" HorizontalScrollBarVisibility="Disabled">
+                    <SelectableTextBlock Text="{Binding DuplicateNameError}" TextWrapping="Wrap"
+                                         Foreground="{DynamicResource ErrorText}" />
+                </ScrollViewer>
+            </Border>
+            <Border IsVisible="{Binding ShowAssemblyChange}" Background="{DynamicResource ErrorSurface}"
+                    BorderBrush="{DynamicResource ErrorAccent}" BorderThickness="3,0,0,0" Padding="12,3">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <TextBlock Text="Test Assembly changed" Foreground="{DynamicResource ErrorText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding LoadedAssemblyName}" ToolTip.Tip="{Binding LoadedAssemblyPath}"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <Button Grid.Column="2" x:Name="ReloadAssemblyButton" Content="Reload" Classes="flat" Foreground="{DynamicResource ErrorText}" FontWeight="SemiBold"
+                            Click="ReloadAssembly" ToolTip.Tip="Rediscover tests without running them" />
+                </Grid>
+            </Border>
+        </StackPanel>
         <Grid x:Name="WorkspacePanels" Grid.Row="2" Margin="6" Background="{DynamicResource WorkspaceBackground}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="32*" MinWidth="345" />

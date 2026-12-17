@@ -54,6 +54,8 @@ internal sealed partial class Workspace : Bindable
     public bool NoMatchingResults => Progress.IsFiltered && matches.Length == 0 && outsideFilter is null;
     private string status = "Open a test assembly to discover its tests.";
     private string filterError = "";
+    public string DuplicateNameError { get; private set; } = "";
+    public bool HasDuplicateNames => DuplicateNameError.Length > 0;
 
     public Workspace(SettingsStore? settingsStore = null)
     {
@@ -418,10 +420,11 @@ internal sealed partial class Workspace : Bindable
         // The runner has exited. Results remain read-only until discovery releases the busy state.
         RunHistory.Snapshot? restored = null;
         string? restoreError = null;
-        var (newCatalog, explorer, counts) = await Task.Run(() =>
+        var (newCatalog, explorer, counts, duplicateNameError) = await Task.Run(() =>
         {
             var tests = TestCatalog.Read(report);
             token.ThrowIfCancellationRequested();
+            var nameError = TestCatalog.DuplicateNameError(tests, path);
             selection = selection.ResolveGroups(tests);
             var categoryTotals = tests.SelectMany(test => test.Categories)
                 .CountBy(name => name, StringComparer.Ordinal).ToArray();
@@ -435,7 +438,8 @@ internal sealed partial class Workspace : Bindable
             }
             try
             {
-                return (tests, BuildExplorer(tests, selection, replaceRun ? restored?.Results : results, token, outcomeFilter), categoryTotals);
+                return (tests, BuildExplorer(tests, selection, replaceRun ? restored?.Results : results, token, outcomeFilter),
+                    categoryTotals, nameError);
             }
             catch
             {
@@ -489,6 +493,9 @@ internal sealed partial class Workspace : Bindable
         Notify(nameof(LoadedAssemblyPath));
         AssemblyPath = path;
         catalog = newCatalog;
+        DuplicateNameError = duplicateNameError;
+        Notify(nameof(DuplicateNameError));
+        Notify(nameof(HasDuplicateNames));
         categoryCounts = counts;
         checkedTests.IntersectWith(catalog.Select(test => test.FullName));
         RefreshCategories();

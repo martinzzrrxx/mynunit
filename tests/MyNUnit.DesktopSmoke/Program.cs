@@ -135,6 +135,7 @@ await session.Dispatch<int>(async () =>
         VerifyLogStorage();
         VerifyProgressGroups();
         VerifySkippedGroups();
+        VerifyDuplicateNames(args[0]);
         VerifyHeatmap(window, workspace);
         await VerifySavedSettings();
         await VerifyAssemblyChanges();
@@ -1267,6 +1268,31 @@ static void VerifyLogStorage()
         Require(path is not null && File.Exists(path), "Expected a temporary log file.");
     }
     Require(!File.Exists(path), "Closing the log did not clean up its temporary file.");
+}
+
+static void VerifyDuplicateNames(string assemblyPath)
+{
+    var tests = TestCatalog.Read("""
+        <test-suite type="Assembly">
+          <test-suite name="CopyGroup">
+            <test-case id="1" name="Move" fullname="Fixture.Move" classname="MyNUnit.SampleTests.RunnerSamples" methodname="FailsWithSourceLocation"/>
+          </test-suite>
+          <test-suite name="MoveGroup" fullname="Fixture.Move">
+            <test-case id="2" name="Move" fullname="Other.Move"/>
+            <test-case id="3" name="Move" fullname="Fixture.Move" classname="MyNUnit.SampleTests.RunnerSamples" methodname="WritesLongRunLog"/>
+          </test-suite>
+        </test-suite>
+        """);
+    Require(TestCatalog.DuplicateNameError(tests[..2], assemblyPath) == "", "A shared short name or suite name caused a false conflict.");
+    var error = TestCatalog.DuplicateNameError(tests, assemblyPath);
+    Require(error.Contains("Fixture.Move") && error.Contains("CopyGroup") && error.Contains("MoveGroup") &&
+        !error.Contains("Other.Move"), "The duplicate name error did not identify the conflicting groups.");
+    var lines = System.Text.RegularExpressions.Regex.Matches(error, @"RunnerSamples\.cs:(\d+)")
+        .Select(match => int.Parse(match.Groups[1].Value)).ToArray();
+    Require(lines.Length == 2 && lines[0] > 0 && lines[1] > lines[0], error);
+    var fallback = TestCatalog.DuplicateNameError(tests, assemblyPath + ".missing");
+    Require(fallback.Contains("CopyGroup") && fallback.Contains("MoveGroup") && !fallback.Contains(".cs:"),
+        "Missing symbols suppressed the conflict or produced an invalid location.");
 }
 
 static void VerifySkippedGroups()
