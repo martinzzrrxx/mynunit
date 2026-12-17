@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 
 namespace MyNUnit.Desktop;
@@ -12,7 +13,7 @@ internal sealed partial class RunHistoryWindow : Window
 
     private readonly Workspace workspace;
     private HistoryRow[] list = [];
-    private RunHistory.Entry[] runs = [];
+    private HistoryRow[] runs = [];
     public RunHistoryWindow(Workspace workspace)
     {
         this.workspace = workspace;
@@ -73,24 +74,104 @@ internal sealed partial class RunHistoryWindow : Window
         if (item?.DataContext is not HistoryRow row || !Runs.IsEnabled)
             return;
 
-        Runs.SelectedItem = row;
+        if (!Runs.SelectedItems!.Contains(row))
+            Runs.SelectedItem = row;
+        var selectedRows = Selection();
         var readable = row.Stats != null;
-        var view = new MenuItem { Header = "View results", IsEnabled = readable };
-        var pin = new MenuItem { Header = row.Pinned ? "Clear baseline" : "Set baseline", IsEnabled = readable || row.Pinned };
-        var useA = new MenuItem { Header = "Use as A", IsEnabled = readable && runs.Length > 1 };
-        var useB = new MenuItem { Header = "Use as B", IsEnabled = readable && runs.Length > 1 };
+        var view = new MenuItem { Header = "View results", IsEnabled = readable,
+            Icon = Glyph("M1 1 H15 V15 H1 Z M2.5 2.5 V13.5 H13.5 V2.5 Z M5 5 H11 V6.5 H5 Z M5 9 H11 V10.5 H5 Z") };
+        var pin = new MenuItem { Header = row.Pinned ? "Clear baseline" : "Set baseline", IsEnabled = readable || row.Pinned,
+            Icon = Glyph(row.Pinned ? "M2 1 H14 V16 L8 12 L2 16 Z" :
+                "M2 1 H14 V16 L8 12 L2 16 Z M3.5 2.5 V13 L8 10 L12.5 13 V2.5 Z") };
+        var useA = new MenuItem { Header = "Use as A", IsEnabled = readable && runs.Length > 1, Icon = Letter("A") };
+        var useB = new MenuItem { Header = "Use as B", IsEnabled = readable && runs.Length > 1, Icon = Letter("B") };
         view.Click += async (_, _) => await ViewResultsAsync(row);
         pin.Click += async (_, _) => await ToggleBaselineAsync(row);
-        useA.Click += (_, _) => Baseline.SelectedItem = row.Run;
-        useB.Click += (_, _) => Comparison.SelectedItem = row.Run;
-        var menu = new MenuFlyout();
-        menu.Items.Add(view);
-        menu.Items.Add(pin);
-        menu.Items.Add(new Separator());
-        menu.Items.Add(useA);
-        menu.Items.Add(useB);
+        useA.Click += (_, _) => Baseline.SelectedItem = row;
+        useB.Click += (_, _) => Comparison.SelectedItem = row;
+        var edit = new MenuItem { Header = "Edit name and notes…", IsEnabled = selectedRows.Length == 1,
+            Icon = Glyph("M1 11 L10 2 L14 6 L5 15 L1 15 Z M2.5 11.6 V13.5 H4.4 L12 6 L10 4 Z M11 1 L12 0 L16 4 L15 5 Z") };
+        edit.Click += async (_, _) => await EditAsync(row);
+        var delete = new MenuItem { Header = "Delete…", IsEnabled = selectedRows.Any(r => !r.Pinned),
+            Classes = { "danger" }, InputGesture = new KeyGesture(Key.Delete),
+            Icon = Glyph("M1 2 H6 V0 H10 V2 H15 V3.5 H1 Z M3 5 H4.5 V14 H11.5 V5 H13 V15.5 H3 Z M6 6 H7.3 V12 H6 Z M8.7 6 H10 V12 H8.7 Z") };
+        delete.Click += async (_, _) => await RemoveAsync(selectedRows);
+        var menu = new MenuFlyout
+        {
+            Items = { view, edit, pin, new Separator(), useA, useB, new Separator(), delete }
+        };
         menu.ShowAt(item, showAtPointer: atPointer);
         e.Handled = true;
+    }
+
+    private static PathIcon Glyph(string data) => new() { Width = 13, Height = 13, Data = Geometry.Parse(data) };
+    private static TextBlock Letter(string text) => new() { Text = text, FontSize = 12, FontWeight = FontWeight.SemiBold };
+
+    private HistoryRow[] Selection() => Runs.SelectedItems!.Cast<HistoryRow>().ToArray();
+
+    private async void RunsKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Delete || !Runs.IsEnabled)
+            return;
+        e.Handled = true;
+        await RemoveAsync(Selection());
+    }
+
+    private void OpenStorage(object? sender, EventArgs e)
+    {
+        StorageError.Text = "";
+        try { KeepLimit.Value = workspace.HistoryLimit; }
+        catch (Exception ex)
+        {
+            KeepLimit.Value = null;
+            StorageError.Text = ex.Message;
+        }
+    }
+
+    private async void ApplyStorage(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (KeepLimit.Value is not { } value || value != decimal.Truncate(value) || value is < 0 or > RunHistory.MaxLimit)
+        {
+            StorageError.Text = "Enter a whole number from 0 to 100000.";
+            return;
+        }
+        StorageButton.Flyout!.Hide();
+        var limit = (int)value;
+        await RemoveAsync(limit == 0 ? [] : list.Skip(limit).ToArray(), limit);
+    }
+
+    private async Task EditAsync(HistoryRow row)
+    {
+        var dialog = new HistoryActionWindow(row) { RequestedThemeVariant = RequestedThemeVariant };
+        if (await dialog.ShowDialog<bool>(this))
+            await ChangeAsync(() => workspace.EditRunAsync(row.Run, dialog.NameText, dialog.NotesText));
+    }
+
+    private async Task RemoveAsync(HistoryRow[] selected, int? limit = null)
+    {
+        var targets = selected.Where(row => !row.Pinned).ToArray();
+        if (targets.Length > 0)
+        {
+            var dialog = new HistoryActionWindow(targets, targets.Length != selected.Length, limit)
+                { RequestedThemeVariant = RequestedThemeVariant };
+            if (!await dialog.ShowDialog<bool>(this))
+                return;
+        }
+        else if (!limit.HasValue)
+            return;
+        await ChangeAsync(() => workspace.RemoveRunsAsync(targets.Select(r => r.Run).ToArray(), limit));
+    }
+
+    private async Task ChangeAsync(Func<Task> change)
+    {
+        Runs.IsEnabled = StorageButton.IsEnabled = false;
+        string? error = null;
+        try { await change(); }
+        catch (Exception ex) { error = ex.Message; }
+        await LoadAsync();
+        if (error != null)
+            PinLabel.Text = $"History error: {error}";
+        Runs.IsEnabled = true;
     }
 
     private async Task LoadAsync()
@@ -98,15 +179,16 @@ internal sealed partial class RunHistoryWindow : Window
         Summary.Text = "Loading history…";
         try
         {
+            var selected = (Runs.SelectedItem as HistoryRow)?.Run;
+            var left = (Baseline.SelectedItem as HistoryRow)?.Run;
+            var right = (Comparison.SelectedItem as HistoryRow)?.Run;
             list = await Task.Run(workspace.ListRuns);
-            runs = list.Where(row => row.Stats != null).Select(row => row.Run).ToArray();
-            CountLabel.Text = $"{list.Length:N0} runs · local time";
+            Usage.Text = $"{list.Length:N0} runs · {RunHistory.FormatBytes(list.Sum(row => row.Bytes))}";
+            CountLabel.Text = $"{Usage.Text} · local time";
             NoRuns.IsVisible = list.Length == 0;
-            Pair.IsVisible = Filters.IsVisible = runs.Length > 1;
-            Baseline.ItemsSource = Comparison.ItemsSource = runs;
-            Baseline.IsEnabled = Comparison.IsEnabled = Swap.IsEnabled =
-                Filter.IsEnabled = Search.IsEnabled = runs.Length > 1;
-            await ShowListAsync(list.Length > 0 ? 0 : -1);
+            var index = Array.FindIndex(list, row => row.Run == selected);
+            await ShowListAsync(index < 0 && list.Length > 0 ? 0 : index, left, right);
+            StorageButton.IsEnabled = true;
         }
         catch (Exception ex)
         {
@@ -114,11 +196,21 @@ internal sealed partial class RunHistoryWindow : Window
         }
     }
 
-    private async Task ShowListAsync(int index)
+    private async Task ShowListAsync(int index, RunHistory.Entry? left = null, RunHistory.Entry? right = null)
     {
+        ++request;
+        differences = [];
+        ApplyFilter();
+        Empty.IsVisible = Highlights.IsVisible = false;
+        BeforeSummary.Text = AfterSummary.Text = "";
+        runs = list.Where(row => row.Stats != null).ToArray();
+        Pair.IsVisible = Filters.IsVisible = runs.Length > 1;
+        changing = true;
+        Baseline.ItemsSource = Comparison.ItemsSource = runs;
+        changing = false;
         Runs.ItemsSource = list;
         Runs.SelectedIndex = index;
-        var pinned = list.FirstOrDefault(row => row.Pinned)?.Run;
+        var pinned = list.FirstOrDefault(row => row.Pinned);
         PinLabel.Text = pinned == null ? "Auto · previous run" : $"Baseline · {pinned}";
         if (runs.Length == 0)
         {
@@ -131,6 +223,13 @@ internal sealed partial class RunHistoryWindow : Window
             Summary.Text = "Right-click the saved run to view results. Run tests again to compare.";
             return;
         }
+        var a = Array.FindIndex(runs, row => row.Run == left);
+        var b = Array.FindIndex(runs, row => row.Run == right);
+        if (a >= 0 && b >= 0)
+        {
+            await SelectPairAsync(a, b);
+            return;
+        }
         var reference = Array.IndexOf(runs, pinned);
         await SelectPairAsync(reference > 0 ? reference : 1, 0);
     }
@@ -138,7 +237,7 @@ internal sealed partial class RunHistoryWindow : Window
     private async Task ToggleBaselineAsync(HistoryRow row)
     {
         var index = Array.IndexOf(list, row);
-        Runs.IsEnabled = false;
+        Runs.IsEnabled = StorageButton.IsEnabled = false;
         try
         {
             var next = row.Pinned ? null : row.Run;
@@ -149,7 +248,7 @@ internal sealed partial class RunHistoryWindow : Window
         catch (Exception ex) { PinLabel.Text = $"Baseline error: {ex.Message}"; }
         finally
         {
-            Runs.IsEnabled = true;
+            Runs.IsEnabled = StorageButton.IsEnabled = true;
         }
     }
 
@@ -164,7 +263,7 @@ internal sealed partial class RunHistoryWindow : Window
 
     private async Task RefreshAsync()
     {
-        if (changing || Comparison.SelectedItem is not RunHistory.Entry right || Baseline.SelectedItem is not RunHistory.Entry left)
+        if (changing || Comparison.SelectedItem is not HistoryRow right || Baseline.SelectedItem is not HistoryRow left)
             return;
         var current = ++request;
         Highlights.IsVisible = false;
@@ -182,8 +281,8 @@ internal sealed partial class RunHistoryWindow : Window
         {
             var (rows, before, after) = await Task.Run(() =>
             {
-                var a = RunHistory.ReadResults(left, includeDetails: true);
-                var b = RunHistory.ReadResults(right, includeDetails: true);
+                var a = RunHistory.ReadResults(left.Run, includeDetails: true);
+                var b = RunHistory.ReadResults(right.Run, includeDetails: true);
                 return (RunDifference.Compare(a, b), Describe(a), Describe(b));
             });
             if (current != request)
@@ -240,7 +339,7 @@ internal sealed partial class RunHistoryWindow : Window
     private async void CompareFailure(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if (sender is not Control { DataContext: RunDifference { CanInspect: true } row } ||
-            Baseline.SelectedItem is not RunHistory.Entry left || Comparison.SelectedItem is not RunHistory.Entry right)
+            Baseline.SelectedItem is not HistoryRow left || Comparison.SelectedItem is not HistoryRow right)
             return;
         e.Handled = true;
         Rows.SelectedItem = row;

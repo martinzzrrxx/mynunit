@@ -89,7 +89,11 @@ Time differences use the original NUnit durations. **B − A** is positive when 
 
 Comparisons use case-sensitive full test names. Tests missing from one run appear under **Only in A** or **Only in B**, which can happen after a partial rerun. Duplicate names appear as **Ambiguous**. Skipped, stopped, interrupted and unrun cases never count as fixes or regressions.
 
-MyNUnit keeps separate compressed archives by assembly path, including the last archive saved by older versions. They contain potentially sensitive logs and accumulate until removed. On Windows, close MyNUnit before removing archives under `%LOCALAPPDATA%\MyNUnit\LastRuns`. Manually exported files and settings are stored separately.
+Right-click a saved run and choose **Edit name and notes** to annotate it without changing its timestamp. Hover over the name to read the notes. Use Ctrl or Shift to select multiple runs, then press **Delete** or choose **Delete…** from the context menu. Review the list and size before confirming permanent deletion. A pinned baseline is excluded until you clear it.
+
+**Storage** shows the number and combined size of archives and notes for the current assembly path. By default, saving a run keeps the latest 50 runs plus the pinned baseline if it is older. Set the limit to 0 for unlimited history. Applying a limit prompts for confirmation if any existing runs would be removed. Subsequent saves clean up automatically.
+
+Archives include potentially sensitive logs. On Windows, MyNUnit stores them under `%LOCALAPPDATA%\MyNUnit\LastRuns`, including the last archive saved by older versions. Manually exported files are stored separately and are unaffected by cleanup.
 
 ## Run from the command line
 

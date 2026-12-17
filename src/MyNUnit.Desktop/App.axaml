@@ -194,6 +194,43 @@
     </Application.Resources>
     <Application.Styles>
         <FluentTheme DensityStyle="Compact" />
+        <Style Selector="MenuFlyoutPresenter, ContextMenu">
+            <Setter Property="Background" Value="{DynamicResource PanelBackground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SplitterHandle}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="4" />
+        </Style>
+        <Style Selector="MenuFlyoutPresenter Separator, ContextMenu Separator">
+            <Setter Property="Background" Value="{DynamicResource PanelDivider}" />
+            <Setter Property="Margin" Value="6,4" />
+            <Setter Property="Height" Value="1" />
+        </Style>
+        <Style Selector="MenuItem">
+            <Setter Property="Margin" Value="4,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="CornerRadius" Value="4" />
+        </Style>
+        <Style Selector="MenuItem:selected /template/ Border#PART_LayoutRoot">
+            <Setter Property="Background" Value="{DynamicResource SelectionFill}" />
+        </Style>
+        <Style Selector="MenuItem /template/ TextBlock#PART_InputGestureText">
+            <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
+            <Setter Property="FontSize" Value="11" />
+        </Style>
+        <Style Selector="MenuItem.danger">
+            <Setter Property="Foreground" Value="{DynamicResource ErrorText}" />
+        </Style>
+        <Style Selector="MenuItem.danger:selected /template/ Border#PART_LayoutRoot">
+            <Setter Property="Background" Value="{DynamicResource ErrorSurface}" />
+        </Style>
+        <Style Selector="MenuItem:disabled">
+            <Setter Property="Foreground" Value="{DynamicResource DisabledText}" />
+            <Setter Property="Opacity" Value="0.7" />
+        </Style>
 
         <Style Selector="Border.island">
             <Setter Property="Background" Value="{DynamicResource PanelBackground}" />

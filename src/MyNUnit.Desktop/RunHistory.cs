@@ -8,11 +8,19 @@ namespace MyNUnit.Desktop;
 
 internal sealed record HistoryRow(RunHistory.Entry Run, RunHistory.Totals? Stats, bool Pinned)
 {
+    public string Name { get; init; } = "";
+    public string Notes { get; init; } = "";
+    public long Bytes { get; init; }
+    public string Size => RunHistory.FormatBytes(Bytes);
+    public string Description => Name.Length > 0 ? Name : Notes.Split('\n', 2)[0];
+    public string Hint => string.Join(Environment.NewLine, new[] { Name, Notes, Stats?.Scope }
+        .Where(text => !string.IsNullOrWhiteSpace(text)));
+    public override string ToString() => Name.Length == 0 ? Run.ToString() : $"{Name} · {Run}";
     public string Label => Stats == null ? "Unreadable" : Pinned ? "Baseline" : "";
 }
 
 // Keep the original single-run archive readable alongside immutable runs.
-internal sealed class RunHistory(string directory)
+internal sealed partial class RunHistory(string directory)
 {
     private sealed record Case(string FullName, string Name, string? Id, string Outcome, string Duration, bool Ignored = false);
     private sealed record Summary(string Version, string FileStem, TimeSpan Elapsed, Case[] Cases,
@@ -50,21 +58,26 @@ internal sealed class RunHistory(string directory)
         var pinned = Baseline(path, runs);
         return runs.Select(run =>
         {
+            Totals? stats = null;
             try
             {
                 using var zip = ZipFile.OpenRead(run.File);
                 if (zip.GetEntry("totals.json") is { } totals)
                 {
                     using var stream = totals.Open();
-                    return new HistoryRow(run, JsonSerializer.Deserialize<Totals>(stream), run == pinned);
+                    stats = JsonSerializer.Deserialize<Totals>(stream);
                 }
-                var summary = ReadSummary(zip);
-                return new HistoryRow(run, Count(summary.Cases, summary.Elapsed, summary.Version), run == pinned);
+                else
+                {
+                    var summary = ReadSummary(zip);
+                    stats = Count(summary.Cases, summary.Elapsed, summary.Version);
+                }
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
             {
-                return new HistoryRow(run, null, run == pinned);
+                // Keep damaged archives visible so they can be removed.
             }
+            return DescribeRun(path, new HistoryRow(run, stats, run == pinned));
         }).ToArray();
     }
 
@@ -79,8 +92,8 @@ internal sealed class RunHistory(string directory)
 
     public void SetBaseline(string path, Entry? run)
     {
-        var folder = Directory.CreateDirectory(FolderFor(path));
-        var marker = Path.Combine(folder.FullName, "baseline.txt");
+        using var guard = LockHistory(path);
+        var marker = Path.Combine(FolderFor(path), "baseline.txt");
         if (run == null)
         {
             File.Delete(marker);
@@ -88,13 +101,7 @@ internal sealed class RunHistory(string directory)
         }
         if (!ListRuns(path).Contains(run))
             throw new InvalidOperationException("The selected run is no longer available for this assembly.");
-        var temp = marker + $".{Guid.NewGuid():N}.tmp";
-        try
-        {
-            File.WriteAllText(temp, Path.GetFileName(run.File));
-            File.Move(temp, marker, true);
-        }
-        finally { File.Delete(temp); }
+        WriteAtomic(marker, Path.GetFileName(run.File));
     }
 
     private string FolderFor(string path)
@@ -106,7 +113,7 @@ internal sealed class RunHistory(string directory)
     public Entry[] ListRuns(string path)
     {
         var folder = FolderFor(path);
-        var files = Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*.zip") : [];
+        var files = Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*.zip").Where(IsRunArchive) : [];
         if (File.Exists(folder + ".zip"))
             files = files.Append(folder + ".zip");
         return files.Select(file => new Entry(file, File.GetLastWriteTimeUtc(file)))
@@ -150,7 +157,8 @@ internal sealed class RunHistory(string directory)
         Dictionary<string, RunnerErrorCode> codes, LogRows log, Dictionary<string, LogRows> output, string scope)
     {
         var folder = Directory.CreateDirectory(FolderFor(path));
-        var destination = Path.Combine(folder.FullName, $"{DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}.zip");
+        var stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff", System.Globalization.CultureInfo.InvariantCulture);
+        var destination = Path.Combine(folder.FullName, $"{stamp}-{Guid.NewGuid():N}.zip");
         var temp = destination + ".tmp";
         try
         {

@@ -27,6 +27,37 @@ internal sealed partial class Workspace
     public bool HasComparisonFilter => comparisonNames != null;
     public HistoryRow[] ListRuns() => loadedAssembly is { } path ? history.ReadList(path) : [];
 
+    private string HistoryPath => loadedAssembly is { } path && !IsBusy ? path :
+        throw new InvalidOperationException("History is unavailable while tests are running.");
+
+    public int HistoryLimit => history.GetLimit(HistoryPath);
+
+    public Task EditRunAsync(RunHistory.Entry run, string name, string notes)
+    {
+        var path = HistoryPath;
+        return Task.Run(() => history.Edit(path, run, name, notes));
+    }
+
+    public async Task RemoveRunsAsync(RunHistory.Entry[] runs, int? limit = null)
+    {
+        var path = HistoryPath;
+        try
+        {
+            await Task.Run(() =>
+            {
+                if (limit.HasValue)
+                    history.ApplyRetention(path, limit, runs);
+                else
+                    history.Delete(path, runs);
+            });
+        }
+        finally
+        {
+            FilterComparison(null);
+            await UpdateComparisonAsync(File.Exists(displayedRun?.File) ? displayedRun : null);
+        }
+    }
+
     public async Task SetBaselineAsync(RunHistory.Entry? entry)
     {
         if (loadedAssembly is not { } path || IsBusy)

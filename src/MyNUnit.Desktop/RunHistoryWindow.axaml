@@ -60,10 +60,27 @@
     <Grid RowDefinitions="Auto,*">
         <Border Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}"
                 BorderThickness="0,0,0,1" Padding="8,5">
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
                 <TextBlock Classes="section" Text="Run history" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" x:Name="PinLabel" Classes="muted" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" />
-                <Button Grid.Column="2" x:Name="ThresholdButton" Classes="toolbar" Content="Thresholds" ToolTip.Tip="Configure slowdown thresholds">
+                <Button Grid.Column="2" x:Name="StorageButton" Classes="toolbar" Content="Storage" IsEnabled="False">
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedRight" Opening="OpenStorage">
+                            <StackPanel Spacing="8" Width="300">
+                                <TextBlock Text="History for this assembly" FontWeight="SemiBold" />
+                                <TextBlock x:Name="Usage" Classes="muted" />
+                                <Grid ColumnDefinitions="*,128">
+                                    <TextBlock Text="Keep latest runs" VerticalAlignment="Center" />
+                                    <NumericUpDown Grid.Column="1" x:Name="KeepLimit" Minimum="0" Maximum="100000" FormatString="0" />
+                                </Grid>
+                                <TextBlock Text="Use 0 for unlimited history. Older runs are deleted when you apply the limit and after each new run. The baseline is always kept." TextWrapping="Wrap" />
+                                <TextBlock x:Name="StorageError" Foreground="{DynamicResource ErrorText}" TextWrapping="Wrap" />
+                                <Button x:Name="ApplyLimit" Classes="toolbar" Content="Apply" HorizontalAlignment="Right" Click="ApplyStorage" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <Button Grid.Column="3" x:Name="ThresholdButton" Classes="toolbar" Content="Thresholds" ToolTip.Tip="Configure slowdown thresholds">
                     <Button.Flyout>
                         <Flyout Placement="BottomEdgeAlignedRight">
                             <StackPanel Spacing="8" Width="280">
@@ -96,28 +113,32 @@
                         <TextBlock Grid.Column="1" x:Name="CountLabel" Classes="muted" FontSize="11" VerticalAlignment="Center" />
                     </Grid>
                     <Border Grid.Row="1" Classes="columns">
-                        <Grid ColumnDefinitions="2.4*,*,*,*,*,1.35*,104">
+                        <Grid ColumnDefinitions="166,*,60,60,60,60,100,82,82">
                             <TextBlock Text="Saved" />
-                            <TextBlock Grid.Column="1" Text="Total" />
-                            <TextBlock Grid.Column="2" Text="Passed" />
-                            <TextBlock Grid.Column="3" Text="Failed" />
-                            <TextBlock Grid.Column="4" Text="Skipped" />
-                            <TextBlock Grid.Column="5" Text="Elapsed" />
-                            <TextBlock Grid.Column="6" Text="Status" />
+                            <TextBlock Grid.Column="1" Text="Name / notes" />
+                            <TextBlock Grid.Column="7" Text="Size" />
+                            <TextBlock Grid.Column="2" Text="Total" />
+                            <TextBlock Grid.Column="3" Text="Passed" />
+                            <TextBlock Grid.Column="4" Text="Failed" />
+                            <TextBlock Grid.Column="5" Text="Skipped" />
+                            <TextBlock Grid.Column="6" Text="Elapsed" />
+                            <TextBlock Grid.Column="8" Text="Status" />
                         </Grid>
                     </Border>
                     <ListBox Grid.Row="2" x:Name="Runs" Classes="table" AutomationProperties.Name="Saved test runs"
-                             ContextRequested="OpenRunMenu" DoubleTapped="OpenRunResults">
+                             SelectionMode="Multiple" KeyDown="RunsKeyDown" ContextRequested="OpenRunMenu" DoubleTapped="OpenRunResults">
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="local:HistoryRow">
-                                <Grid Classes="cells" ColumnDefinitions="2.4*,*,*,*,*,1.35*,104" Margin="7,0,16,0" ToolTip.Tip="{Binding Stats.Scope}">
+                                <Grid Classes="cells" ColumnDefinitions="166,*,60,60,60,60,100,82,82" Margin="7,0,16,0" ToolTip.Tip="{Binding Hint}">
                                     <TextBlock Text="{Binding Run}" ToolTip.Tip="{Binding Stats.Version}" />
-                                    <TextBlock Grid.Column="1" Classes="number" Text="{Binding Stats.Total}" />
-                                    <TextBlock Grid.Column="2" Classes="number fixed" Text="{Binding Stats.Passed}" />
-                                    <TextBlock Grid.Column="3" Classes="number regression" Text="{Binding Stats.Failed}" />
-                                    <TextBlock Grid.Column="4" Classes="number" Text="{Binding Stats.Skipped}" Foreground="{DynamicResource SkippedText}" />
-                                    <TextBlock Grid.Column="5" Classes="number muted" Text="{Binding Stats.Duration}" />
-                                    <TextBlock Grid.Column="6" Text="{Binding Label}" FontWeight="SemiBold" Foreground="{DynamicResource ActiveText}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Description}" Margin="0,0,8,0" />
+                                    <TextBlock Grid.Column="7" Classes="number muted" Text="{Binding Size}" />
+                                    <TextBlock Grid.Column="2" Classes="number" Text="{Binding Stats.Total}" />
+                                    <TextBlock Grid.Column="3" Classes="number fixed" Text="{Binding Stats.Passed}" />
+                                    <TextBlock Grid.Column="4" Classes="number regression" Text="{Binding Stats.Failed}" />
+                                    <TextBlock Grid.Column="5" Classes="number" Text="{Binding Stats.Skipped}" Foreground="{DynamicResource SkippedText}" />
+                                    <TextBlock Grid.Column="6" Classes="number muted" Text="{Binding Stats.Duration}" />
+                                    <TextBlock Grid.Column="8" Text="{Binding Label}" FontWeight="SemiBold" Foreground="{DynamicResource ActiveText}" />
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
@@ -189,7 +210,11 @@
                                 <Border Background="Transparent" Padding="7,0,16,0" DoubleTapped="CompareFailure">
                                     <Border.ContextMenu>
                                         <ContextMenu>
-                                            <MenuItem Header="Compare failure" IsEnabled="{Binding CanInspect}" Click="CompareFailure" />
+                                            <MenuItem Header="Compare failure" IsEnabled="{Binding CanInspect}" Click="CompareFailure">
+                                                <MenuItem.Icon>
+                                                    <PathIcon Width="14" Height="13" Data="M0 1 H7 V15 H0 Z M1.5 2.5 V13.5 H5.5 V2.5 Z M9 1 H16 V15 H9 Z M10.5 2.5 V13.5 H14.5 V2.5 Z" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
                                         </ContextMenu>
                                     </Border.ContextMenu>
                                     <Grid Classes="cells" ColumnDefinitions="*,154,154,90,78,100">

@@ -325,6 +325,22 @@ await session.Dispatch<int>(async () =>
                 while (!savedRuns.IsEnabled)
                     await Task.Delay(20, timeout.Token);
                 Require(model.ListRuns().Single(row => row.Pinned).Run.File == legacy, "Baseline was not persisted.");
+                ChooseRunAction(1, "Edit name and notes…");
+                var editor = historyDialog.OwnedWindows.OfType<HistoryActionWindow>().Single();
+                editor.FindControl<TextBox>("RunName")!.Text = "Reference";
+                editor.FindControl<TextBox>("RunNotes")!.Text = "First\nSecond";
+                editor.FindControl<Button>("ConfirmAction")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                while (!savedRuns.IsEnabled || savedRuns.Items[1] is not HistoryRow { Name: "Reference" })
+                    await Task.Delay(20, timeout.Token);
+                var annotated = model.ListRuns()[1];
+                Require(annotated is { Name: "Reference", Pinned: true } && annotated.Notes.Replace("\r", "") == "First\nSecond" &&
+                    annotated.Run == runs[1].Run && annotated.Bytes > runs[1].Bytes, "Editing changed the archive or lost notes.");
+                savedRuns.SelectAll();
+                savedRuns.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Delete });
+                var confirm = historyDialog.OwnedWindows.OfType<HistoryActionWindow>().Single();
+                Require(confirm.FindControl<ListBox>("Targets")!.ItemCount == 1, "Delete included the baseline.");
+                confirm.FindControl<Button>("CancelAction")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(model.ListRuns().Length == 2, "Cancel deleted a run.");
             }
             finally { historyDialog.Close(); }
             var viewer = new SavedRunWindow(runs[1]);
@@ -497,6 +513,68 @@ await session.Dispatch<int>(async () =>
                 Require(!restarted.ShowPreviousBuildBanner && restarted.Progress.Total == 1 && restarted.Progress.Failed == 1,
                     "Rerunning the previous failure did not replace the old results.");
                 Require(restarted.Slowdown == new SlowdownThreshold(35, 0.5m), "Restart lost the slowdown thresholds.");
+                var storage = new RunHistory(store.HistoryDirectory);
+                var archives = storage.ListRuns(copy);
+                var oldest = archives.Last();
+                Require(storage.ReadList(copy).Last().Name == "Reference", "Restart lost notes.");
+                storage.SetBaseline(copy, oldest);
+                var archiveFolder = Path.GetDirectoryName(archives[0].File)!;
+                var unrelated = Path.Combine(archiveFolder, "other.zip");
+                File.Copy(archives[0].File, unrelated);
+                for (var i = 0; i < 50; i++)
+                {
+                    var file = Path.Combine(archiveFolder, $"20260101-000000-0000000-{Guid.NewGuid():N}.zip");
+                    File.Copy(archives[0].File, file);
+                    File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(i + 1));
+                }
+                storage.ApplyRetention(copy);
+                Require(storage.GetLimit(copy) == 50 && storage.ListRuns(copy).Length == 51 &&
+                    File.Exists(oldest.File) && File.Exists(unrelated), "Default cleanup did not protect the baseline or unrelated files.");
+                storage.ApplyRetention(copy, 0);
+                storage.ApplyRetention(copy);
+                Require(storage.ListRuns(copy).Length == 51 && storage.GetLimit(copy) == 0, "Unlimited history failed.");
+                var management = new RunHistoryWindow(restarted);
+                management.Show(reopened);
+                try
+                {
+                    var button = management.FindControl<Button>("StorageButton")!;
+                    var records = management.FindControl<ListBox>("Runs")!;
+                    while (!button.IsEnabled)
+                        await Task.Delay(20, timeout.Token);
+                    Tap(management, button, new Point(15, 10));
+                    var limit = management.FindControl<NumericUpDown>("KeepLimit")!;
+                    Require(limit.Value == 0, "Storage did not load the unlimited setting.");
+                    limit.Value = 1;
+                    management.FindControl<Button>("ApplyLimit")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var cleanup = management.OwnedWindows.OfType<HistoryActionWindow>().Single();
+                    Require(cleanup.FindControl<ListBox>("Targets")!.ItemCount == 49, "Cleanup preview was incorrect.");
+                    cleanup.FindControl<Button>("ConfirmAction")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    while (!button.IsEnabled || records.ItemCount != 2)
+                        await Task.Delay(20, timeout.Token);
+                    Require(storage.ListRuns(copy).Length == 2 && storage.GetLimit(copy) == 1 &&
+                        storage.GetLimit(copy + ".other") == 50, "Retention was not scoped to the assembly.");
+                    records.SelectAll();
+                    Dispatcher.UIThread.RunJobs();
+                    var position = records.ContainerFromIndex(1)!.TranslatePoint(new Point(25, 12), management)!.Value;
+                    management.MouseDown(position, MouseButton.Right);
+                    management.MouseUp(position, MouseButton.Right);
+                    Dispatcher.UIThread.RunJobs();
+                    var delete = management.GetVisualDescendants().OfType<MenuItem>().Single(i => Equals(i.Header, "Delete…"));
+                    Require(delete.IsEnabled && records.SelectedItems!.Count == 2, "Right-click lost the selection.");
+                    Tap(management, delete, new Point(20, 10));
+                    var deletion = management.OwnedWindows.OfType<HistoryActionWindow>().Single();
+                    deletion.FindControl<Button>("ConfirmAction")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    while (!button.IsEnabled || records.ItemCount != 1)
+                        await Task.Delay(20, timeout.Token);
+                    Require(records.ItemCount == 1 && management.FindControl<ListBox>("Rows")!.ItemCount == 0,
+                        "Deletion left stale comparisons.");
+                }
+                finally { management.Close(); }
+                Require(restarted.ListRuns() is [{ Pinned: true }] && restarted.Comparison == null, "Batch delete lost the baseline.");
+                await restarted.SetBaselineAsync(null);
+                await restarted.RemoveRunsAsync([oldest]);
+                Require(restarted.ListRuns().Length == 0 && !Directory.EnumerateFiles(archiveFolder, "*.notes.json").Any(),
+                    "Removing the last run left history or notes behind.");
             }
             finally
             {

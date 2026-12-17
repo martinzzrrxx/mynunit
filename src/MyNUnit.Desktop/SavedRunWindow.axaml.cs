@@ -10,10 +10,10 @@ internal sealed partial class SavedRunWindow : Window
     public SavedRunWindow(HistoryRow row)
     {
         InitializeComponent();
-        Title = $"Saved results · {row.Run}";
-        Scope.Text = row.Stats?.Scope;
-        ToolTip.SetTip(Scope, Scope.Text);
-        Scope.IsVisible = Scope.Text != null;
+        Title = $"Saved results · {row}";
+        Scope.Text = row.Stats?.Scope ?? row.Description;
+        ToolTip.SetTip(Scope, row.Hint);
+        Scope.IsVisible = !string.IsNullOrEmpty(Scope.Text);
         Closed += (_, _) =>
         {
             closed = true;

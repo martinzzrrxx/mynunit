@@ -883,6 +883,8 @@ internal sealed partial class Workspace : Bindable
                     rows.Publish();
                 var version = monitor.Changed ? "" : monitor.Version ?? "";
                 var saved = await Task.Run(() => history.SaveAsync(loadedAssembly, version, artifacts, Progress, failureCodes, runLog, testOutput, scope));
+                try { await Task.Run(() => history.ApplyRetention(loadedAssembly)); }
+                catch (Exception ex) { Status += $" · History cleanup failed: {ex.Message}"; }
                 await UpdateComparisonAsync(saved);
             }
         }
