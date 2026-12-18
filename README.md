@@ -75,6 +75,12 @@ After a rebuild, click **Reload** in the red **Test Assembly changed** banner to
 
 ## Run history and comparisons
 
+Right-click a test in the explorer and choose **View test history** to see its saved results for the current assembly path. The list shows the newest result first. Select a point on the duration chart to locate its run, or select a row to highlight its point. Double-click a row to open the saved details and output for that test.
+
+**Switches** counts transitions between passed and failed. **Current streak** counts consecutive passes or failures ending with the latest completed result. Other outcomes remain in the list and do not break a streak or affect the pass rate. Runs without the exact, case-sensitive test name are omitted. Duplicate matches and unreadable archives are counted separately and excluded.
+
+Choose **All**, **Failed** or **Passed** under **Duration** to filter just the chart. The chart and average use passes and failures with recorded NUnit durations, including zero. Points are equally spaced, oldest first. The time labels show the first and last visible run starts in local time, falling back to the archive time if the start is unavailable.
+
 Open **History** to see saved runs for the loaded assembly, newest first. Double-click a run or right-click it and choose **View results** to search its tests, inspect failures and stack traces, or read test and run output without replacing the current run. Stopped runs retain the results collected before cancellation.
 
 Use **Set baseline** to pin a reference run for this assembly. **Clear baseline** returns to comparing each new run with the preceding run. The main window shows regressions (passed → failed), fixes (failed → passed), and tests that failed in both runs. Click a count to narrow the test tree within the current filters, then choose **Clear** to return. When the displayed run is itself the baseline, the next run starts automatic comparison.

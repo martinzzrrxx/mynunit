@@ -7,7 +7,7 @@ internal sealed partial class SavedRunWindow : Window
     private RunHistory.Snapshot? snapshot;
     private bool closed;
 
-    public SavedRunWindow(HistoryRow row)
+    public SavedRunWindow(HistoryRow row, string? focusTest = null)
     {
         InitializeComponent();
         Title = $"Saved results · {row}";
@@ -34,9 +34,15 @@ internal sealed partial class SavedRunWindow : Window
                 Outcome.ItemsSource = snapshot.Tiles.Select(t => t.Outcome).Distinct().Order().Prepend("All outcomes").ToArray();
                 Outcome.SelectedIndex = 0;
                 Outcome.SelectionChanged += (_, _) => Filter();
+                Search.Text = focusTest ?? "";
                 Search.TextChanged += (_, _) => Filter();
                 Tests.SelectionChanged += (_, _) => SelectTest();
                 Filter();
+                if (focusTest != null && snapshot.Tiles.FirstOrDefault(t => t.FullName == focusTest) is { } match)
+                {
+                    Tests.SelectedItem = match;
+                    Tests.ScrollIntoView(match);
+                }
             }
             catch (Exception ex) { Header.Text = $"Could not open saved results. {ex.Message}"; }
         };

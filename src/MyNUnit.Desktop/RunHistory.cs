@@ -22,7 +22,8 @@ internal sealed record HistoryRow(RunHistory.Entry Run, RunHistory.Totals? Stats
 // Keep the original single-run archive readable alongside immutable runs.
 internal sealed partial class RunHistory(string directory)
 {
-    private sealed record Case(string FullName, string Name, string? Id, string Outcome, string Duration, bool Ignored = false);
+    private sealed record Case(string FullName, string Name, string? Id, string Outcome, string Duration,
+        bool Ignored = false, decimal? Seconds = null);
     private sealed record Summary(string Version, string FileStem, TimeSpan Elapsed, Case[] Cases,
         Dictionary<string, RunnerErrorCode> Codes);
 
@@ -166,7 +167,8 @@ internal sealed partial class RunHistory(string directory)
             {
                 Stream Create(string name) => zip.CreateEntry(name, CompressionLevel.Fastest).Open();
                 var cases = progress.Tiles.Select(t => new Case(t.FullName, t.Name, t.Id, t.Outcome, t.Duration,
-                    (string?)t.Result?.Attribute("label") == "Ignored")).ToArray();
+                    (string?)t.Result?.Attribute("label") == "Ignored",
+                    t.Result == null ? null : Workspace.DurationSeconds(t.Result))).ToArray();
                 using (var stream = Create("totals.json"))
                     JsonSerializer.Serialize(stream, Count(cases, progress.Elapsed, version) with { Scope = scope });
                 using (var stream = Create("summary.json"))

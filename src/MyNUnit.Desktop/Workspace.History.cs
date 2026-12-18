@@ -32,6 +32,12 @@ internal sealed partial class Workspace
 
     public int HistoryLimit => history.GetLimit(HistoryPath);
 
+    public Task<TestHistory> TestHistoryAsync(string fullName, CancellationToken token)
+    {
+        var path = HistoryPath;
+        return Task.Run(() => history.ReadTestHistory(path, fullName, token), token);
+    }
+
     public Task EditRunAsync(RunHistory.Entry run, string name, string notes)
     {
         var path = HistoryPath;

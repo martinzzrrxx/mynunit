@@ -930,13 +930,21 @@ internal sealed partial class Workspace : Bindable
     }
 
     internal static decimal? DurationSeconds(XElement result) =>
-        decimal.TryParse((string?)result.Attribute("duration"), NumberStyles.Float, CultureInfo.InvariantCulture,
+        ParseDuration((string?)result.Attribute("duration"));
+
+    internal static decimal? ParseDuration(string? value) =>
+        decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture,
             out var seconds) && seconds >= 0 && seconds <= (decimal)TimeSpan.MaxValue.TotalSeconds ? seconds : null;
 
     private static string FormatTestDuration(XElement result)
     {
         if (DurationSeconds(result) is not { } seconds)
             return "";
+        return FormatSeconds(seconds);
+    }
+
+    internal static string FormatSeconds(decimal seconds)
+    {
         if (seconds >= 1)
             return $"{seconds:0.00} s";
         var milliseconds = seconds * 1000;

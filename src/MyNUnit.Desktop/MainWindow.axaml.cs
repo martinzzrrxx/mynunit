@@ -287,6 +287,17 @@ internal sealed partial class MainWindow : Window
             runChecked.Click += async (_, _) => await workspace.RunCheckedMatchesAsync();
             menu.Items.Add(runChecked);
         }
+        if (node.Case is { } test)
+        {
+            var history = new MenuItem { Header = "View test history" };
+            history.Click += async (_, _) =>
+            {
+                var dialog = new TestHistoryWindow(workspace, test.FullName)
+                    { RequestedThemeVariant = workspace.ColorThemeVariant };
+                await dialog.ShowDialog(this);
+            };
+            menu.Items.Add(history);
+        }
         menu.ShowAt(row, showAtPointer: atPointer);
         e.Handled = true;
     }

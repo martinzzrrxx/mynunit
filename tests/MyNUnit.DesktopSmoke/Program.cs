@@ -10,6 +10,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MyNUnit.Desktop;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using System.IO.Compression;
 using Velopack;
@@ -234,7 +235,18 @@ await session.Dispatch<int>(async () =>
             var legacy = Path.GetDirectoryName(original) + ".zip";
             File.Move(original, legacy);
             using (var archive = ZipFile.Open(legacy, ZipArchiveMode.Update))
+            {
                 archive.GetEntry("totals.json")!.Delete();
+                var entry = archive.GetEntry("summary.json")!;
+                JsonNode saved;
+                using (var stream = entry.Open())
+                    saved = JsonNode.Parse(stream)!;
+                foreach (var item in saved["Cases"]!.AsArray())
+                    item!.AsObject().Remove("Seconds");
+                entry.Delete();
+                using var writer = new StreamWriter(archive.CreateEntry("summary.json").Open());
+                writer.Write(saved.ToJsonString());
+            }
             Require(model.ListRuns().Single().Stats?.Failed == 1, "The previous archive format was not recognized.");
             model.Progress.FailuresOnly = true;
             await model.RunMatchedAsync();
@@ -245,6 +257,33 @@ await session.Dispatch<int>(async () =>
             var runs = model.ListRuns();
             Require(runs.Length == 2 && runs[1].Run.File == legacy &&
                 model.Comparison?.Rows.Single().Change == "Still failed", "Two failures did not compare automatically.");
+            var perTest = await model.TestHistoryAsync(failed.Case!.FullName, timeout.Token);
+            Require(perTest is { Failed: 2, Passed: 0, Changes: 0, Streak: 2, Trend.Length: 2 } &&
+                perTest.Trend[0].Archive.Run.File == legacy &&
+                perTest.Trend[0].Seconds == RunHistory.ReadResults(runs[1].Run, true).Single().Seconds,
+                "Test history lost a saved failure, legacy timing or reversed the trend.");
+            var broken = Path.Combine(Path.GetDirectoryName(original)!, $"20260101-000000-0000000-{Guid.NewGuid():N}.zip");
+            var duplicate = Path.Combine(Path.GetDirectoryName(original)!, $"20260102-000000-0000000-{Guid.NewGuid():N}.zip");
+            File.WriteAllText(broken, "invalid");
+            using (var zip = ZipFile.Open(duplicate, ZipArchiveMode.Create))
+            {
+                var test = new { FullName = failed.Case.FullName, Outcome = "Passed" };
+                using var stream = zip.CreateEntry("summary.json").Open();
+                System.Text.Json.JsonSerializer.Serialize(stream, new { Cases = new[] { test, test } });
+            }
+            Require(await model.TestHistoryAsync(failed.Case.FullName, timeout.Token) is
+                { Ambiguous: 1, Unreadable: 1, Rows.Length: 2, Failed: 2, Passed: 0 },
+                "A duplicate or unreadable run affected individual results.");
+            Require((await model.TestHistoryAsync(failed.Case.FullName.ToUpperInvariant(), timeout.Token)).Rows.Length == 0,
+                "Test history matched the wrong name.");
+            File.Delete(broken);
+            File.Delete(duplicate);
+            var mixed = new TestHistory([
+                new(runs[0], "Passed", 0), new(runs[0], "Skipped", null), new(runs[0], "Passed", null),
+                new(runs[0], "Failed", 1), new(runs[0], "Interrupted", null), new(runs[0], "Passed", 2)], 0, 0);
+            Require(mixed is { Passed: 3, Failed: 1, Changes: 2, Streak: 2, Latest: "Passed" } &&
+                mixed.Trend.Select(p => p.Seconds).SequenceEqual(new decimal?[] { 2, 1, 0 }),
+                "Stability statistics or timed samples included non-results.");
             var historyDialog = new RunHistoryWindow(model);
             historyDialog.Show(host);
             try
@@ -786,6 +825,45 @@ await session.Dispatch<int>(async () =>
         await RunFromTree(selected, "Run this test");
         Require(workspace.Status == "1 completed · 0 failed" && selected.Outcome == "Passed",
             $"The selected test did not pass. {workspace.Status}");
+        ChooseTreeAction(selected, "View test history");
+        var testHistory = window.OwnedWindows.OfType<TestHistoryWindow>().Single();
+        try
+        {
+            while (testHistory.FindControl<TextBlock>("Status")!.Text == "Reading test history…")
+                await Task.Delay(10, timeout.Token);
+            var records = testHistory.FindControl<ListBox>("Runs")!;
+            Require(records.SelectedItem is TestRunPoint { Outcome: "Passed", Seconds: not null } &&
+                testHistory.FindControl<TextBlock>("Rate")!.Text == "100%", "Test history did not show the selected case.");
+            records.SelectedIndex = -1;
+            testHistory.UpdateLayout();
+            var chart = testHistory.FindControl<DurationChart>("Chart")!;
+            var durationFilter = testHistory.FindControl<ComboBox>("DurationFilter")!;
+            durationFilter.SelectedItem = "Failed";
+            Require(testHistory.FindControl<TextBlock>("EmptyChart")!.IsVisible &&
+                string.IsNullOrEmpty(testHistory.FindControl<TextBlock>("FirstTime")!.Text) && records.ItemCount > 0,
+                "The duration filter retained stale labels or filtered the history list.");
+            durationFilter.SelectedItem = "Passed";
+            Require(!testHistory.FindControl<TextBlock>("EmptyChart")!.IsVisible &&
+                testHistory.FindControl<TextBlock>("FirstTime")!.Text == ((TestRunPoint)records.Items[records.ItemCount - 1]!).Date &&
+                testHistory.FindControl<TextBlock>("LastTime")!.Text == ((TestRunPoint)records.Items[0]!).Date,
+                "The filtered chart did not show the oldest and newest run times.");
+            durationFilter.SelectedItem = "All";
+            testHistory.UpdateLayout();
+            Tap(testHistory, chart, new Point(7, 40));
+            Require(records.SelectedIndex == records.ItemCount - 1, "The first point did not locate the oldest run.");
+            Tap(testHistory, chart, new Point(chart.Bounds.Width - 7, 40));
+            Require(records.SelectedIndex == 0, "The last point did not locate the newest run.");
+            var historyRow = (ListBoxItem)records.ContainerFromIndex(0)!;
+            Tap(testHistory, historyRow, new Point(25, 12));
+            Tap(testHistory, historyRow, new Point(25, 12));
+            var viewer = testHistory.OwnedWindows.OfType<SavedRunWindow>().Single();
+            while (viewer.FindControl<TextBlock>("Header")!.Text == "Loading saved results…")
+                await Task.Delay(10, timeout.Token);
+            Require(viewer.FindControl<ListBox>("Tests")!.SelectedItem is RunTile tile &&
+                tile.FullName == selected.Case!.FullName, "Test history opened the wrong saved result.");
+            viewer.Close();
+        }
+        finally { testHistory.Close(); }
         var progressStrip = window.FindControl<RunSurface>("TestRunProgress")!;
         var passedTile = workspace.Progress.Tiles.Single();
         Dispatcher.UIThread.RunJobs();
@@ -1099,6 +1177,12 @@ await session.Dispatch<int>(async () =>
 
         async Task RunFromTree(TestNode node, string action)
         {
+            ChooseTreeAction(node, action);
+            await WaitForRun();
+        }
+
+        void ChooseTreeAction(TestNode node, string action)
+        {
             var point = TreeLabelPoint(node, 3);
             window.MouseDown(point, MouseButton.Right);
             window.MouseUp(point, MouseButton.Right);
@@ -1109,7 +1193,6 @@ await session.Dispatch<int>(async () =>
             var menuPoint = item.TranslatePoint(new Point(item.Bounds.Width / 2, item.Bounds.Height / 2), window)!.Value;
             window.MouseDown(menuPoint, MouseButton.Left);
             window.MouseUp(menuPoint, MouseButton.Left);
-            await WaitForRun();
         }
 
         void VerifyGroupResult(TestNode group, string outcome, string resource)
