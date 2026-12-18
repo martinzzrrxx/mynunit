@@ -58,20 +58,20 @@
         </Style>
     </Window.Styles>
     <TabControl x:Name="HistoryTabs" SelectedIndex="0" Padding="0">
-        <TabItem Header="Run History">
+        <TabItem Header="Run History" ToolTip.Tip="Browse saved runs and compare two sets of results.">
             <Grid RowDefinitions="Auto,*">
                 <Border Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}"
                         BorderThickness="0,0,0,1" Padding="8,5">
                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                        <TextBlock x:Name="PinLabel" Classes="muted" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" />
-                        <Button Grid.Column="1" x:Name="StorageButton" Classes="toolbar" Content="Storage" IsEnabled="False">
+                        <TextBlock x:Name="PinLabel" ToolTip.Tip="A baseline is a saved run pinned as the reference for comparisons." Classes="muted" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" />
+                        <Button Grid.Column="1" x:Name="StorageButton" ToolTip.Tip="See disk usage and choose how many runs to keep for this assembly." Classes="toolbar" Content="Storage" IsEnabled="False">
                             <Button.Flyout>
                                 <Flyout Placement="BottomEdgeAlignedRight" Opening="OpenStorage">
                                     <StackPanel Spacing="8" Width="300">
                                         <TextBlock Text="History for this assembly" FontWeight="SemiBold" />
                                         <TextBlock x:Name="Usage" Classes="muted" />
                                         <Grid ColumnDefinitions="*,128">
-                                            <TextBlock Text="Keep latest runs" VerticalAlignment="Center" />
+                                            <TextBlock Text="Keep latest runs" ToolTip.Tip="Keep this many recent runs plus any older pinned baseline. Zero keeps all runs." VerticalAlignment="Center" />
                                             <NumericUpDown Grid.Column="1" x:Name="KeepLimit" Minimum="0" Maximum="100000" FormatString="0" />
                                         </Grid>
                                         <TextBlock Text="Use 0 for unlimited history. Older runs are deleted when you apply the limit and after each new run. The baseline is always kept." TextWrapping="Wrap" />
@@ -88,9 +88,9 @@
                                         <TextBlock Text="Flag slower passing tests" FontWeight="SemiBold" />
                                         <TextBlock Text="Both increases must exceed the limits." TextWrapping="Wrap" />
                                         <Grid ColumnDefinitions="*,128" RowDefinitions="Auto,Auto" RowSpacing="6">
-                                            <TextBlock Text="Increase (%)" VerticalAlignment="Center" />
+                                            <TextBlock Text="Increase (%)" ToolTip.Tip="How much longer B must take than A, as a percentage of the time in A." VerticalAlignment="Center" />
                                             <NumericUpDown Grid.Column="1" x:Name="PercentLimit" Minimum="0" Maximum="1000000" Increment="5" />
-                                            <TextBlock Grid.Row="1" Text="Increase (s)" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Row="1" Text="Increase (s)" ToolTip.Tip="How many extra seconds B must take compared with A." VerticalAlignment="Center" />
                                             <NumericUpDown Grid.Row="1" Grid.Column="1" x:Name="TimeLimit" Minimum="0" Maximum="86400" Increment="0.1" />
                                         </Grid>
                                         <TextBlock x:Name="ThresholdError" Foreground="{DynamicResource ErrorText}" TextWrapping="Wrap" />
@@ -110,20 +110,20 @@
                     <Border Classes="island">
                         <Grid RowDefinitions="Auto,Auto,*">
                             <Grid ColumnDefinitions="*,Auto" Margin="7,5">
-                                <TextBlock Classes="section" Text="Saved runs" />
+                                <TextBlock Classes="section" Text="Saved runs" ToolTip.Tip="Double-click a run to inspect its saved results and logs." />
                                 <TextBlock Grid.Column="1" x:Name="CountLabel" Classes="muted" FontSize="11" VerticalAlignment="Center" />
                             </Grid>
                             <Border Grid.Row="1" Classes="columns">
                                 <Grid ColumnDefinitions="166,*,60,60,60,60,100,82,82">
-                                    <TextBlock Text="Saved" />
-                                    <TextBlock Grid.Column="1" Text="Name / notes" />
-                                    <TextBlock Grid.Column="7" Text="Size" />
-                                    <TextBlock Grid.Column="2" Text="Total" />
-                                    <TextBlock Grid.Column="3" Text="Passed" />
-                                    <TextBlock Grid.Column="4" Text="Failed" />
-                                    <TextBlock Grid.Column="5" Text="Skipped" />
-                                    <TextBlock Grid.Column="6" Text="Elapsed" />
-                                    <TextBlock Grid.Column="8" Text="Status" />
+                                    <TextBlock Text="Saved" ToolTip.Tip="Local time when the results were saved." />
+                                    <TextBlock Grid.Column="1" Text="Name / notes" ToolTip.Tip="A custom name or the first line of notes for this run." />
+                                    <TextBlock Grid.Column="7" Text="Size" ToolTip.Tip="Disk space used by the saved run and its notes." />
+                                    <TextBlock Grid.Column="2" Text="Total" ToolTip.Tip="Number of tests in this run, including tests that did not finish." />
+                                    <TextBlock Grid.Column="3" Text="Passed" ToolTip.Tip="Tests that completed successfully." />
+                                    <TextBlock Grid.Column="4" Text="Failed" ToolTip.Tip="Tests that reported a failure or error." />
+                                    <TextBlock Grid.Column="5" Text="Skipped" ToolTip.Tip="Tests marked skipped or ignored by NUnit." />
+                                    <TextBlock Grid.Column="6" Text="Elapsed" ToolTip.Tip="Time from the start to the end of the run. Tests may run in parallel." />
+                                    <TextBlock Grid.Column="8" Text="Status" ToolTip.Tip="Shows a pinned baseline or a run that could not be read." />
                                 </Grid>
                             </Border>
                             <ListBox Grid.Row="2" x:Name="Runs" Classes="table" AutomationProperties.Name="Saved test runs"
@@ -152,22 +152,22 @@
                     <Border Grid.Row="2" Classes="island">
                         <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*">
                             <Grid ColumnDefinitions="*,Auto" Margin="7,5">
-                                <TextBlock Classes="section" Text="Run comparison" VerticalAlignment="Center" />
+                                <TextBlock Classes="section" Text="Run comparison" ToolTip.Tip="Compare results for tests with the same full name in two runs." VerticalAlignment="Center" />
                                 <StackPanel Grid.Column="1" x:Name="Highlights" Orientation="Horizontal" Spacing="6" IsVisible="False">
                                         <Border Classes="pill pillError">
-                                            <TextBlock x:Name="Regressions" FontSize="11.5" Foreground="{DynamicResource ErrorText}" />
+                                            <TextBlock x:Name="Regressions" ToolTip.Tip="Tests that passed in A and failed in B." FontSize="11.5" Foreground="{DynamicResource ErrorText}" />
                                         </Border>
                                         <Border Classes="pill pillSuccess">
-                                            <TextBlock x:Name="Fixes" FontSize="11.5" Foreground="{DynamicResource SuccessText}" />
+                                            <TextBlock x:Name="Fixes" ToolTip.Tip="Tests that failed in A and passed in B." FontSize="11.5" Foreground="{DynamicResource SuccessText}" />
                                         </Border>
                                         <Border Classes="pill pillSkipped">
-                                            <TextBlock x:Name="Slowdowns" FontSize="11.5" Foreground="{DynamicResource SkippedText}" />
+                                            <TextBlock x:Name="Slowdowns" ToolTip.Tip="Tests that passed in both runs and took longer in B by more than both configured limits." FontSize="11.5" Foreground="{DynamicResource SkippedText}" />
                                         </Border>
                                 </StackPanel>
                             </Grid>
                             <Grid Grid.Row="1" x:Name="Pair" ColumnDefinitions="*,Auto,*" ColumnSpacing="10" Margin="7,0,7,4">
                                     <Grid Grid.Column="0" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="3">
-                                        <TextBlock Classes="section" Text="A · Reference" VerticalAlignment="Center" />
+                                        <TextBlock Classes="section" Text="A · Reference" ToolTip.Tip="The starting run used to measure changes." VerticalAlignment="Center" />
                                         <ComboBox Grid.Column="1" x:Name="Baseline" HorizontalAlignment="Stretch" PlaceholderText="No earlier run"
                                                   AutomationProperties.Name="Reference run" />
                                         <TextBlock Grid.Row="1" Grid.ColumnSpan="2" x:Name="BeforeSummary" Classes="muted"
@@ -178,7 +178,7 @@
                                     <PathIcon Width="14" Height="14" Data="M0 3 H12 L10 1 L11 0 L15 4 L11 8 L10 7 L12 5 H0 Z M16 11 H4 L6 9 L5 8 L1 12 L5 16 L6 15 L4 13 H16 Z" />
                                 </Button>
                                     <Grid Grid.Column="2" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="3">
-                                        <TextBlock Classes="section" Text="B · Comparison" VerticalAlignment="Center" />
+                                        <TextBlock Classes="section" Text="B · Comparison" ToolTip.Tip="The run whose results are compared with A." VerticalAlignment="Center" />
                                         <ComboBox Grid.Column="1" x:Name="Comparison" HorizontalAlignment="Stretch" PlaceholderText="No saved runs"
                                                   AutomationProperties.Name="Comparison run" />
                                         <TextBlock Grid.Row="1" Grid.ColumnSpan="2" x:Name="AfterSummary" Classes="muted"
@@ -191,18 +191,18 @@
                                 <PathIcon Data="M6 0 A6 6 0 1 0 9.6 10.8 L14 15.2 15.2 14 10.8 9.6 A6 6 0 0 0 6 0 Z M6 1.5 A4.5 4.5 0 1 1 5.99 1.5 Z"
                                           Width="12" Height="12" Margin="7,0" HorizontalAlignment="Left" VerticalAlignment="Center"
                                           IsHitTestVisible="False" Foreground="{DynamicResource MutedText}" />
-                                <ComboBox Grid.Column="1" x:Name="Filter" HorizontalAlignment="Stretch" AutomationProperties.Name="Filter by change" />
-                                <ComboBox Grid.Column="2" x:Name="SortOrder" HorizontalAlignment="Stretch" AutomationProperties.Name="Sort comparisons" />
+                                <ComboBox Grid.Column="1" x:Name="Filter" ToolTip.Tip="Narrow the list by outcome, failure details or duration. Ambiguous means a name occurs more than once." HorizontalAlignment="Stretch" AutomationProperties.Name="Filter by change" />
+                                <ComboBox Grid.Column="2" x:Name="SortOrder" ToolTip.Tip="Sort differences by result or by the change in test time." HorizontalAlignment="Stretch" AutomationProperties.Name="Sort comparisons" />
                                 <TextBlock Grid.Column="3" x:Name="RowCount" FontSize="11" VerticalAlignment="Center" Classes="muted" Margin="4,0" />
                             </Grid>
                             <Border Grid.Row="4" Classes="columns" IsVisible="{Binding #Pair.IsVisible}">
                                 <Grid ColumnDefinitions="*,154,154,90,78,100">
-                                    <TextBlock Text="Test" />
-                                    <TextBlock Grid.Column="1" Text="A · Result / time" />
-                                    <TextBlock Grid.Column="2" Text="B · Result / time" />
-                                    <TextBlock Grid.Column="3" Text="B − A" />
-                                    <TextBlock Grid.Column="4" Text="Change %" />
-                                    <TextBlock Grid.Column="5" Text="Result" />
+                                    <TextBlock Text="Test" ToolTip.Tip="Full test name used to match results between runs." />
+                                    <TextBlock Grid.Column="1" Text="A · Result / time" ToolTip.Tip="Outcome and duration in the reference run." />
+                                    <TextBlock Grid.Column="2" Text="B · Result / time" ToolTip.Tip="Outcome and duration in the comparison run." />
+                                    <TextBlock Grid.Column="3" Text="B − A" ToolTip.Tip="Time in B minus time in A. Positive values mean the test took longer in B." />
+                                    <TextBlock Grid.Column="4" Text="Change %" ToolTip.Tip="Time gained or lost relative to A. A percentage cannot be calculated when A took zero seconds." />
+                                    <TextBlock Grid.Column="5" Text="Result" ToolTip.Tip="How the outcome, failure details or timing changed between these runs." />
                                 </Grid>
                             </Border>
                             <ListBox Grid.Row="5" x:Name="Rows" Classes="table" AutomationProperties.Name="Test differences">
@@ -248,5 +248,7 @@
         </TabItem>
         <TabItem x:Name="FlakyTab" Header="Flaky Tests"
                  ToolTip.Tip="Tests that both passed and failed in the selected runs" />
+        <TabItem x:Name="PerformanceTab" Header="Performance"
+                 ToolTip.Tip="Compare the time each test took when it passed." />
     </TabControl>
 </Window>

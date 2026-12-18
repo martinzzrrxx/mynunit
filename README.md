@@ -105,7 +105,15 @@ Archives include potentially sensitive logs. On Windows, MyNUnit stores them und
 
 In **History**, select the **Flaky Tests** tab to find tests in the current assembly that both passed and failed across the last 20 saved runs. Choose the last 10, 20, 50 or all runs. The range counts assembly runs, including partial runs. Only passed and failed results with a unique, case-sensitive full name count toward each test's statistics. Skipped, missing and interrupted results do not break a streak. A change across builds can also cause a test to appear here, so check the history before concluding that it is unreliable.
 
-The list starts with the most switches. Click any column header to sort, then click it again to reverse the order. The arrow marks the current direction. **Current streak** sorts by the number of consecutive passes or failures. Double-click a row to inspect the test's full saved history. Use Ctrl or Shift to select multiple rows, or choose **Select all**. **Rerun selected** closes the History window and runs those tests once, independently of the explorer filters and checkboxes. The new result is saved as a separate run.
+The list starts with the most switches. Click any column header to sort, then click it again to reverse the order. The arrow marks the current direction. **Current streak** sorts by the number of consecutive passes or failures. Double-click a row to inspect the test's full saved history.
+
+### Performance
+
+In **History**, select **Performance** to compare test durations across the last 10, 20, 50 or all saved runs. The default is 20. Each row covers a current test with a unique full name and at least one timed pass. Failed, skipped, missing and ambiguous results are excluded. A recorded time of zero counts.
+
+The slowest averages appear first. Search by test name or click a column header to sort. Hover over a header for a definition. **Median** shows the middle duration after sorting, averaging the middle two for an even count. **Total** adds the time spent on that test across its timed passes.
+
+**Trend** shows timed passes from oldest to newest, with a separate scale for each test. Higher points mean slower passes. Hover over a point for its duration or click the header to sort by the most recent passing time. Double-click a row to see the full test history.
 
 ## Run from the command line
 

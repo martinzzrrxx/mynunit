@@ -212,8 +212,7 @@ internal sealed partial class MainWindow : Window
     private async void ShowHistory(object? sender, RoutedEventArgs e)
     {
         var dialog = new RunHistoryWindow(workspace) { RequestedThemeVariant = workspace.ColorThemeVariant };
-        if (await dialog.ShowDialog<string[]?>(this) is { Length: > 0 } names)
-            await workspace.RunFlakyTestsAsync(names);
+        await dialog.ShowDialog(this);
     }
 
     private async void RerunFailed(object? sender, RoutedEventArgs e) => await workspace.RerunFailedAsync();

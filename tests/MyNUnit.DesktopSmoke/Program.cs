@@ -638,7 +638,8 @@ await session.Dispatch<int>(async () =>
         {
             var file = Path.Combine(directory, $"20260101-000000-0000000-{Guid.NewGuid():N}.zip");
             var cases = new List<object>();
-            void Add(string name, string outcome) => cases.Add(new { FullName = name, Outcome = outcome, Seconds = 0.1 });
+            void Add(string name, string outcome) => cases.Add(new { FullName = name, Outcome = outcome,
+                Seconds = i == 0 ? (decimal?)null : name == names[0] ? i : 0.1m });
             Add(names[0], i % 2 == 0 ? "Passed" : "Failed");
             Add(names[1], i < 3 ? "Failed" : i == 3 ? "Skipped" : "Passed");
             Add(names[2], i == 10 ? "Failed" : "Passed");
@@ -650,14 +651,16 @@ await session.Dispatch<int>(async () =>
                 using (var stream = zip.CreateEntry("summary.json").Open())
                     System.Text.Json.JsonSerializer.Serialize(stream, new { Cases = cases.ToArray() });
                 using var writer = new StreamWriter(zip.CreateEntry("results.xml").Open());
-                writer.Write("<test-run/>");
+                writer.Write(new XElement("test-run",
+                    new XElement("test-case", new XAttribute("fullname", names[0]), new XAttribute("duration", "0")),
+                    new XElement("test-case", new XAttribute("fullname", names[2]), new XAttribute("duration", "0.1"))));
             }
             File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-i - 1));
         }
-        var recent = await model.AnalyzeFlakyTestsAsync(10, timeout.Token);
+        var recent = await model.AnalyzeHistoryAsync(AnalysisKind.Flaky, 10, timeout.Token);
         Require(recent is { Scanned: 10, Ambiguous: 1, Tests.Length: 2 } &&
-            recent.Tests.Single(t => t.FullName == names[0]).Stats is { Changes: 9, PassRate: 50 } &&
-            recent.Tests.Single(t => t.FullName == names[1]).Stats is { Changes: 1, Latest: "Failed", Streak: 3, Total: 9 },
+            recent.Tests.Single(t => t.FullName == names[0]) is FlakyTest { Stats: { Changes: 9, PassRate: 50 } } &&
+            recent.Tests.Single(t => t.FullName == names[1]) is FlakyTest { Stats: { Changes: 1, Latest: "Failed", Streak: 3, Total: 9 } },
             "Flaky analysis included a duplicate, skipped, missing or out-of-range result.");
         model.Search = "FailsWithSourceLocation";
         host.FindControl<Button>("HistoryButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -674,10 +677,20 @@ await session.Dispatch<int>(async () =>
         var search = history.FindControl<TextBox>("Search")!;
         search.Text = "Writes";
         Tap(history, flakyTab, new Point(20, 12));
-        var flaky = (FlakyTestsView)flakyTab.Content!;
+        var flaky = (HistoryAnalysisView)flakyTab.Content!;
         var rows = flaky.FindControl<ListBox>("Rows")!;
         while (rows.ItemCount != 3)
             await Task.Delay(10, timeout.Token);
+        var performanceTab = history.FindControl<TabItem>("PerformanceTab")!;
+        Require(performanceTab.Content == null, "Performance loaded before opening its tab.");
+        tabs.SelectedIndex = 2;
+        var performance = (HistoryAnalysisView)performanceTab.Content!;
+        var times = performance.FindControl<ListBox>("Rows")!;
+        while (times.ItemCount != 3)
+            await Task.Delay(10, timeout.Token);
+        Require(times.Items[0] is PerformanceTest { Runs: 6, Min: 0, Max: 10, Average: 5, Median: 5, Total: 30 } first &&
+            first.Samples.SequenceEqual(new decimal[] { 10, 8, 6, 4, 2, 0 }),
+            "Performance lost legacy timings, counted failures, or reordered the trend.");
         tabs.SelectedIndex = 0;
         history.UpdateLayout();
         Require(search.Text == "Writes" && runs.SelectedIndex == 10 && runs.ContainerFromIndex(10) != null,
@@ -739,16 +752,31 @@ await session.Dispatch<int>(async () =>
         var details = history.OwnedWindows.OfType<TestHistoryWindow>().Single();
         Require(details.Title!.Contains(names[0]), "Flaky row opened a different test.");
         details.Close();
-        rows.UnselectAll();
-        flaky.FindControl<Button>("SelectAll")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        var rerun = flaky.FindControl<Button>("Rerun")!;
-        Require(rerun.IsEnabled && rows.SelectedItems!.Count == 2, "Cannot rerun the selected flaky tests.");
-        rerun.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        while (history.IsVisible || model.IsBusy || model.Progress.Total != 2)
+        Require(flaky.FindControl<Button>("Rerun") == null, "History still offers reruns.");
+        tabs.SelectedIndex = 2;
+        while (times.ItemCount != 3)
             await Task.Delay(10, timeout.Token);
-        Require(model.Progress.Completed == 2 && model.Progress.Tiles.Select(t => t.FullName).Order().SequenceEqual(names.Take(2)) &&
-            model.ListRuns()[0].Stats?.Scope == "Flaky tests" && model.Search == "FailsWithSourceLocation",
-            "Flaky rerun did not preserve the explorer filter or run exactly the selected tests.");
+        Require(times.Items[0] is PerformanceTest { Runs: 5, Average: 4, Median: 4, Total: 20 } &&
+            times.Items.Cast<PerformanceTest>().Single(t => t.FullName == names[2]).Runs == 9,
+            "Performance did not refresh after deletion or included a duplicate.");
+        history.UpdateLayout();
+        Require(times.GetVisualDescendants().OfType<DurationSparkline>().Any(), "Missing duration trend.");
+        var headers = performance.FindControl<Grid>("PerformanceHeaders")!.Children.OfType<Button>().ToArray();
+        Require(headers.Length == 8 && headers.All(button => ToolTip.GetTip(button) is string), "Missing performance tooltips.");
+        Tap(history, performance.FindControl<Button>("ByAverage")!, new Point(10, 10));
+        Require(times.Items[0] is PerformanceTest { Average: 0.1m }, "Average sorting failed.");
+        var query = performance.FindControl<TextBox>("Search")!;
+        query.Text = names[0].ToUpperInvariant();
+        Dispatcher.UIThread.RunJobs();
+        history.UpdateLayout();
+        Require(times.ItemCount == 1 && times.Items[0] is PerformanceTest { Average: 4 }, "Performance search failed.");
+        var timed = (ListBoxItem)times.ContainerFromIndex(0)!;
+        Tap(history, timed, new Point(25, 12));
+        Tap(history, timed, new Point(25, 12));
+        var testHistory = history.OwnedWindows.OfType<TestHistoryWindow>().Single();
+        Require(testHistory.Title!.Contains(names[0]), "Performance opened the wrong test.");
+        testHistory.Close();
+        history.Close();
     }
 
     async Task VerifyProcessUsage()

@@ -8,12 +8,12 @@
         <TextBlock x:Name="TestName" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
         <Border Grid.Row="1" Background="{DynamicResource PanelBackground}" CornerRadius="{DynamicResource ControlCornerRadius}" Padding="16,12">
             <Grid ColumnDefinitions="*,*,*,*,1.3*,*" RowDefinitions="Auto,Auto" RowSpacing="4">
-                <TextBlock Classes="muted" Text="Pass rate" />
-                <TextBlock Grid.Column="1" Classes="muted" Text="Passed" />
-                <TextBlock Grid.Column="2" Classes="muted" Text="Failed" />
+                <TextBlock Classes="muted" Text="Pass rate" ToolTip.Tip="The percentage of passes among all passes and failures. Skips do not count." />
+                <TextBlock Grid.Column="1" Classes="muted" Text="Passed" ToolTip.Tip="Number of saved runs where this test passed." />
+                <TextBlock Grid.Column="2" Classes="muted" Text="Failed" ToolTip.Tip="Number of saved runs where this test failed." />
                 <TextBlock Grid.Column="3" Classes="muted" Text="Switches" ToolTip.Tip="How often the result changed from passed to failed or back. Skips are ignored." />
                 <TextBlock Grid.Column="4" Classes="muted" Text="Current streak" ToolTip.Tip="Consecutive passes or failures ending with the latest result. Skips are ignored." />
-                <TextBlock Grid.Column="5" Classes="muted" Text="Avg. time" />
+                <TextBlock Grid.Column="5" Classes="muted" Text="Avg. time" ToolTip.Tip="Average time across timed passes and failures, regardless of the chart filter." />
                 <TextBlock Grid.Row="1" x:Name="Rate" FontSize="17" FontWeight="SemiBold" />
                 <TextBlock Grid.Row="1" Grid.Column="1" x:Name="Passed" FontSize="17" Foreground="{DynamicResource SuccessText}" />
                 <TextBlock Grid.Row="1" Grid.Column="2" x:Name="Failed" FontSize="17" Foreground="{DynamicResource ErrorText}" />
@@ -24,8 +24,8 @@
         </Border>
         <Border Grid.Row="2" Background="{DynamicResource PanelBackground}" CornerRadius="{DynamicResource ControlCornerRadius}" Padding="16,12">
             <Grid RowDefinitions="Auto,104,Auto" ColumnDefinitions="Auto,*" ColumnSpacing="10" RowSpacing="5">
-                <TextBlock Text="Duration" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <ComboBox x:Name="DurationFilter" Grid.Column="1" HorizontalAlignment="Right" Width="108"
+                <TextBlock Text="Duration" ToolTip.Tip="Time spent running this test. The chart shows older runs on the left and newer ones on the right." FontWeight="SemiBold" VerticalAlignment="Center" />
+                <ComboBox x:Name="DurationFilter" ToolTip.Tip="Show all timed results, failures only or passes only. This filter affects only the chart." Grid.Column="1" HorizontalAlignment="Right" Width="108"
                           MinHeight="24" Height="26" Padding="8,1" AutomationProperties.Name="Filter duration by result" />
                 <TextBlock Grid.Row="1" x:Name="Peak" Classes="muted" VerticalAlignment="Top" HorizontalAlignment="Right" />
                 <TextBlock Grid.Row="1" Text="0" Classes="muted" VerticalAlignment="Bottom" HorizontalAlignment="Right" />
@@ -39,10 +39,10 @@
         </Border>
         <Grid Grid.Row="3" RowDefinitions="Auto,*" Background="{DynamicResource PanelBackground}">
             <Grid ColumnDefinitions="190,130,110,*" Margin="12,8,28,8">
-                <TextBlock Text="Run date" Classes="muted" />
-                <TextBlock Grid.Column="1" Text="Result" Classes="muted" />
-                <TextBlock Grid.Column="2" Text="Duration" Classes="muted" />
-                <TextBlock Grid.Column="3" Text="Name / notes" Classes="muted" />
+                <TextBlock Text="Run date" ToolTip.Tip="Local run start time, or the save time if the start is unavailable." Classes="muted" />
+                <TextBlock Grid.Column="1" Text="Result" ToolTip.Tip="How this test finished. Double-click the row to open its saved details." Classes="muted" />
+                <TextBlock Grid.Column="2" Text="Duration" ToolTip.Tip="Time recorded by NUnit for this test in this run." Classes="muted" />
+                <TextBlock Grid.Column="3" Text="Name / notes" ToolTip.Tip="The saved run name or the first line of its notes." Classes="muted" />
             </Grid>
             <ListBox Grid.Row="1" x:Name="Runs" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.Styles>

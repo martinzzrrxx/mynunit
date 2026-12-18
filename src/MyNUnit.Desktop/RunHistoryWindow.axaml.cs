@@ -21,10 +21,12 @@ internal sealed partial class RunHistoryWindow : Window
         Title = $"History · {workspace.LoadedAssemblyName}";
         HistoryTabs.SelectionChanged += async (_, e) =>
         {
-            if (e.Source != HistoryTabs || !FlakyTab.IsSelected)
+            if (e.Source != HistoryTabs || HistoryTabs.SelectedItem is not TabItem tab ||
+                (tab != FlakyTab && tab != PerformanceTab))
                 return;
-            FlakyTab.Content ??= new FlakyTestsView(workspace, this);
-            await ((FlakyTestsView)FlakyTab.Content).EnsureLoadedAsync();
+            tab.Content ??= new HistoryAnalysisView(workspace, this,
+                tab == FlakyTab ? AnalysisKind.Flaky : AnalysisKind.Performance);
+            await ((HistoryAnalysisView)tab.Content).EnsureLoadedAsync();
         };
         Filter.ItemsSource = new[] { "Differences", "All tests", "Regression", "Fixed", "Still failed",
             "Changed outcomes", "New reason", "New stack", "Slowdowns",
@@ -166,14 +168,17 @@ internal sealed partial class RunHistoryWindow : Window
         }
         else if (!limit.HasValue)
             return;
-        FlakyTab.IsEnabled = false;
+        FlakyTab.IsEnabled = PerformanceTab.IsEnabled = false;
         try
         {
-            if (targets.Length > 0 && FlakyTab.Content is FlakyTestsView view)
-                view.InvalidateHistory();
+            if (targets.Length > 0)
+            {
+                (FlakyTab.Content as HistoryAnalysisView)?.InvalidateHistory();
+                (PerformanceTab.Content as HistoryAnalysisView)?.InvalidateHistory();
+            }
             await ChangeAsync(() => workspace.RemoveRunsAsync(targets.Select(r => r.Run).ToArray(), limit));
         }
-        finally { FlakyTab.IsEnabled = true; }
+        finally { FlakyTab.IsEnabled = PerformanceTab.IsEnabled = true; }
     }
 
     private async Task ChangeAsync(Func<Task> change)

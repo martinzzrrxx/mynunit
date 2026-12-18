@@ -35,15 +35,15 @@
             </Grid>
             <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
             <TabControl Grid.Column="2">
-                <TabItem Header="Details">
+                <TabItem Header="Details" ToolTip.Tip="Outcome, error message and stack trace for the selected test.">
                     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                         <SelectableTextBlock x:Name="Details" Margin="8" TextWrapping="Wrap" />
                     </ScrollViewer>
                 </TabItem>
-                <TabItem Header="Test output">
+                <TabItem Header="Test output" ToolTip.Tip="Messages captured from the selected test.">
                     <local:LogView x:Name="TestOutput" Classes="log" />
                 </TabItem>
-                <TabItem Header="Run output">
+                <TabItem Header="Run output" ToolTip.Tip="Messages from the entire run, including other tests.">
                     <local:LogView x:Name="RunOutput" Classes="log" />
                 </TabItem>
             </TabControl>

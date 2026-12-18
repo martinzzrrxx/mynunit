@@ -1,0 +1,93 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:MyNUnit.Desktop"
+        x:Class="MyNUnit.Desktop.HistoryAnalysisView">
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}"
+                BorderThickness="0,0,0,1" Padding="10,6">
+            <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+                <TextBlock Text="History" ToolTip.Tip="Choose how many recent saved runs to include. A partial run counts as one run." Classes="muted" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" x:Name="Range" Width="140" AutomationProperties.Name="History range" ToolTip.Tip="Tests missing from a run are skipped." />
+                <TextBox Grid.Column="2" x:Name="Search" Width="260" HorizontalAlignment="Right" Height="24" Padding="6,2"
+                         PlaceholderText="Search tests" ToolTip.Tip="Find part of a full test name, ignoring case." />
+            </Grid>
+        </Border>
+        <Border Grid.Row="1" Margin="8" Background="{DynamicResource PanelBackground}"
+                CornerRadius="{DynamicResource ControlCornerRadius}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="1">
+            <Grid RowDefinitions="Auto,*">
+                <Border Background="{DynamicResource PanelHeaderBackground}" Padding="5,2,21,2">
+                    <Grid>
+                        <Grid.Styles>
+                            <Style Selector="Button.flat">
+                                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                                <Setter Property="MinWidth" Value="0" />
+                                <Setter Property="Height" Value="26" />
+                            </Style>
+                        </Grid.Styles>
+                        <Grid x:Name="FlakyHeaders" ColumnDefinitions="*,58,72,72,86,82,122">
+                            <Button Classes="flat" x:Name="ByTest" Content="Test" ToolTip.Tip="Full test name. Double-click a row to see its history." />
+                            <Button Classes="flat" Grid.Column="1" x:Name="ByRuns" Content="Runs" ToolTip.Tip="Passed and failed results only" />
+                            <Button Classes="flat" Grid.Column="2" x:Name="ByPassed" Content="Passed" ToolTip.Tip="Number of times the test passed." />
+                            <Button Classes="flat" Grid.Column="3" x:Name="ByFailed" Content="Failed" ToolTip.Tip="Number of times the test failed." />
+                            <Button Classes="flat" Grid.Column="4" x:Name="ByRate" Content="Pass rate" ToolTip.Tip="Passes divided by passes plus failures. Skipped tests do not count." />
+                            <Button Classes="flat" Grid.Column="5" x:Name="BySwitches" Content="Switches" ToolTip.Tip="Changes between passed and failed" />
+                            <Button Classes="flat" Grid.Column="6" x:Name="ByStreak" Content="Current streak" ToolTip.Tip="Consecutive passes or failures ending with the latest result" />
+                        </Grid>
+                        <Grid x:Name="PerformanceHeaders" ColumnDefinitions="*,58,84,84,84,84,90,118">
+                            <Button Classes="flat" x:Name="ByName" Content="Test" ToolTip.Tip="Full test name. Double-click a row to see its history." />
+                            <Button Classes="flat" Grid.Column="1" x:Name="ByCount" Content="Runs" ToolTip.Tip="Passes with a recorded duration, including zero. Failed and skipped tests are excluded." />
+                            <Button Classes="flat" Grid.Column="2" x:Name="ByAverage" Content="Avg" ToolTip.Tip="Average time per pass. Total time divided by the number of timed passes." />
+                            <Button Classes="flat" Grid.Column="3" x:Name="ByMedian" Content="Median" ToolTip.Tip="Middle time after sorting from fastest to slowest. For an even count, the two middle times are averaged." />
+                            <Button Classes="flat" Grid.Column="4" x:Name="ByMin" Content="Min" ToolTip.Tip="Fastest passing time in the selected runs." />
+                            <Button Classes="flat" Grid.Column="5" x:Name="ByMax" Content="Max" ToolTip.Tip="Slowest passing time in the selected runs." />
+                            <Button Classes="flat" Grid.Column="6" x:Name="ByTotal" Content="Total" ToolTip.Tip="Time spent on this test across all timed passes in the selected runs." />
+                            <Button Classes="flat" Grid.Column="7" x:Name="ByTrend" Content="Trend" ToolTip.Tip="Oldest to newest, scaled per test. Higher points mean slower runs. Click to sort by the latest passing time." />
+                        </Grid>
+                    </Grid>
+                </Border>
+                <ListBox x:Name="Rows" Grid.Row="1" Background="Transparent"
+                         BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.Styles>
+                        <Style Selector="ListBoxItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Padding" Value="10,6" />
+                            <Setter Property="MinHeight" Value="28" />
+                        </Style>
+                    </ListBox.Styles>
+                    <ListBox.DataTemplates>
+                        <DataTemplate DataType="local:FlakyTest" x:DataType="local:FlakyTest">
+                            <Grid ColumnDefinitions="*,58,72,72,86,82,122">
+                                <TextBlock Text="{Binding FullName}" ToolTip.Tip="{Binding FullName}" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                <TextBlock Grid.Column="1" Text="{Binding Stats.Total}" />
+                                <TextBlock Grid.Column="2" Text="{Binding Stats.Passed}" Foreground="{DynamicResource SuccessText}" />
+                                <TextBlock Grid.Column="3" Text="{Binding Stats.Failed}" Foreground="{DynamicResource ErrorText}" />
+                                <TextBlock Grid.Column="4" Text="{Binding Stats.RateText}" />
+                                <TextBlock Grid.Column="5" Text="{Binding Stats.Changes}" />
+                                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="6">
+                                    <local:OutcomeIcon Outcome="{Binding Stats.Latest}" />
+                                    <TextBlock Text="{Binding Stats.StreakText}" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                        <DataTemplate DataType="local:PerformanceTest" x:DataType="local:PerformanceTest">
+                            <Grid ColumnDefinitions="*,58,84,84,84,84,90,118" Classes="cells">
+                                <TextBlock Text="{Binding FullName}" ToolTip.Tip="{Binding FullName}" Margin="0,0,10,0" />
+                                <TextBlock Grid.Column="1" Text="{Binding Runs}" />
+                                <TextBlock Grid.Column="2" Text="{Binding AverageText}" />
+                                <TextBlock Grid.Column="3" Text="{Binding MedianText}" />
+                                <TextBlock Grid.Column="4" Text="{Binding MinText}" />
+                                <TextBlock Grid.Column="5" Text="{Binding MaxText}" />
+                                <TextBlock Grid.Column="6" Text="{Binding TotalText}" />
+                                <local:DurationSparkline Grid.Column="7" Height="20" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.DataTemplates>
+                </ListBox>
+                <TextBlock Grid.Row="1" x:Name="Empty" Classes="muted" HorizontalAlignment="Center"
+                           VerticalAlignment="Center" TextWrapping="Wrap" Margin="16" />
+            </Grid>
+        </Border>
+        <TextBlock Grid.Row="2" Margin="10,0,10,8" x:Name="Summary" Classes="muted" TextWrapping="Wrap" />
+    </Grid>
+</UserControl>
