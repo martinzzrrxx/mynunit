@@ -32,6 +32,25 @@ internal sealed partial class Workspace
 
     public int HistoryLimit => history.GetLimit(HistoryPath);
 
+    public Task<FlakyReport> AnalyzeFlakyTestsAsync(int? limit, CancellationToken token)
+    {
+        var path = HistoryPath;
+        var tests = catalog;
+        return Task.Run(() => history.AnalyzeFlakyTests(path, tests.Select(t => t.FullName), limit, token), token);
+    }
+
+    public bool CanRunFlakyTests => CanViewHistory && loadedAssembly == AssemblyPath && !ShowAssemblyChange;
+
+    public Task RunFlakyTestsAsync(string[] names)
+    {
+        if (!CanRunFlakyTests)
+        {
+            Status = "Reload the assembly before rerunning flaky tests.";
+            return Task.CompletedTask;
+        }
+        return RunAsync(names, "Flaky tests", includeFilters: false);
+    }
+
     public Task<TestHistory> TestHistoryAsync(string fullName, CancellationToken token)
     {
         var path = HistoryPath;

@@ -81,7 +81,7 @@ Right-click a test in the explorer and choose **View test history** to see its s
 
 Choose **All**, **Failed** or **Passed** under **Duration** to filter just the chart. The chart and average use passes and failures with recorded NUnit durations, including zero. Points are equally spaced, oldest first. The time labels show the first and last visible run starts in local time, falling back to the archive time if the start is unavailable.
 
-Open **History** to see saved runs for the loaded assembly, newest first. Double-click a run or right-click it and choose **View results** to search its tests, inspect failures and stack traces, or read test and run output without replacing the current run. Stopped runs retain the results collected before cancellation.
+Open **History** to see the **Run History** tab with saved runs for the loaded assembly, newest first. Double-click a run or right-click it and choose **View results** to search its tests, inspect failures and stack traces, or read test and run output without replacing the current run. Stopped runs retain the results collected before cancellation.
 
 Use **Set baseline** to pin a reference run for this assembly. **Clear baseline** returns to comparing each new run with the preceding run. The main window shows regressions (passed → failed), fixes (failed → passed), and tests that failed in both runs. Click a count to narrow the test tree within the current filters, then choose **Clear** to return. When the displayed run is itself the baseline, the next run starts automatic comparison.
 
@@ -100,6 +100,12 @@ Right-click a saved run and choose **Edit name and notes** to annotate it withou
 **Storage** shows the number and combined size of archives and notes for the current assembly path. By default, saving a run keeps the latest 50 runs plus the pinned baseline if it is older. Set the limit to 0 for unlimited history. Applying a limit prompts for confirmation if any existing runs would be removed. Subsequent saves clean up automatically.
 
 Archives include potentially sensitive logs. On Windows, MyNUnit stores them under `%LOCALAPPDATA%\MyNUnit\LastRuns`, including the last archive saved by older versions. Manually exported files are stored separately and are unaffected by cleanup.
+
+### Flaky Tests
+
+In **History**, select the **Flaky Tests** tab to find tests in the current assembly that both passed and failed across the last 20 saved runs. Choose the last 10, 20, 50 or all runs. The range counts assembly runs, including partial runs. Only passed and failed results with a unique, case-sensitive full name count toward each test's statistics. Skipped, missing and interrupted results do not break a streak. A change across builds can also cause a test to appear here, so check the history before concluding that it is unreliable.
+
+The list starts with the most switches. You can also sort by pass rate, longest current failure streak, failure count or name. Double-click a row to inspect the test's full saved history. Use Ctrl or Shift to select multiple rows, or choose **Select all**. **Rerun selected** closes the History window and runs those tests once, independently of the explorer filters and checkboxes. The new result is saved as a separate run.
 
 ## Run from the command line
 

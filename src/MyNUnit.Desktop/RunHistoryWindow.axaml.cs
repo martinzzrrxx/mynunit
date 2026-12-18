@@ -18,7 +18,14 @@ internal sealed partial class RunHistoryWindow : Window
     {
         this.workspace = workspace;
         InitializeComponent();
-        Title = $"Run history · {workspace.LoadedAssemblyName}";
+        Title = $"History · {workspace.LoadedAssemblyName}";
+        HistoryTabs.SelectionChanged += async (_, e) =>
+        {
+            if (e.Source != HistoryTabs || !FlakyTab.IsSelected)
+                return;
+            FlakyTab.Content ??= new FlakyTestsView(workspace, this);
+            await ((FlakyTestsView)FlakyTab.Content).EnsureLoadedAsync();
+        };
         Filter.ItemsSource = new[] { "Differences", "All tests", "Regression", "Fixed", "Still failed",
             "Changed outcomes", "New reason", "New stack", "Slowdowns",
             "Changed", "Only in A", "Only in B", "Ambiguous", "Unchanged" };
@@ -159,7 +166,14 @@ internal sealed partial class RunHistoryWindow : Window
         }
         else if (!limit.HasValue)
             return;
-        await ChangeAsync(() => workspace.RemoveRunsAsync(targets.Select(r => r.Run).ToArray(), limit));
+        FlakyTab.IsEnabled = false;
+        try
+        {
+            if (targets.Length > 0 && FlakyTab.Content is FlakyTestsView view)
+                view.InvalidateHistory();
+            await ChangeAsync(() => workspace.RemoveRunsAsync(targets.Select(r => r.Run).ToArray(), limit));
+        }
+        finally { FlakyTab.IsEnabled = true; }
     }
 
     private async Task ChangeAsync(Func<Task> change)

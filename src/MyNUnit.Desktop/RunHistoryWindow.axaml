@@ -57,191 +57,196 @@
             <Setter Property="FontSize" Value="11.5" />
         </Style>
     </Window.Styles>
-    <Grid RowDefinitions="Auto,*">
-        <Border Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}"
-                BorderThickness="0,0,0,1" Padding="8,5">
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
-                <TextBlock Classes="section" Text="Run history" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" x:Name="PinLabel" Classes="muted" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" />
-                <Button Grid.Column="2" x:Name="StorageButton" Classes="toolbar" Content="Storage" IsEnabled="False">
-                    <Button.Flyout>
-                        <Flyout Placement="BottomEdgeAlignedRight" Opening="OpenStorage">
-                            <StackPanel Spacing="8" Width="300">
-                                <TextBlock Text="History for this assembly" FontWeight="SemiBold" />
-                                <TextBlock x:Name="Usage" Classes="muted" />
-                                <Grid ColumnDefinitions="*,128">
-                                    <TextBlock Text="Keep latest runs" VerticalAlignment="Center" />
-                                    <NumericUpDown Grid.Column="1" x:Name="KeepLimit" Minimum="0" Maximum="100000" FormatString="0" />
-                                </Grid>
-                                <TextBlock Text="Use 0 for unlimited history. Older runs are deleted when you apply the limit and after each new run. The baseline is always kept." TextWrapping="Wrap" />
-                                <TextBlock x:Name="StorageError" Foreground="{DynamicResource ErrorText}" TextWrapping="Wrap" />
-                                <Button x:Name="ApplyLimit" Classes="toolbar" Content="Apply" HorizontalAlignment="Right" Click="ApplyStorage" />
-                            </StackPanel>
-                        </Flyout>
-                    </Button.Flyout>
-                </Button>
-                <Button Grid.Column="3" x:Name="ThresholdButton" Classes="toolbar" Content="Thresholds" ToolTip.Tip="Configure slowdown thresholds">
-                    <Button.Flyout>
-                        <Flyout Placement="BottomEdgeAlignedRight">
-                            <StackPanel Spacing="8" Width="280">
-                                <TextBlock Text="Flag slower passing tests" FontWeight="SemiBold" />
-                                <TextBlock Text="Both increases must exceed the limits." TextWrapping="Wrap" />
-                                <Grid ColumnDefinitions="*,128" RowDefinitions="Auto,Auto" RowSpacing="6">
-                                    <TextBlock Text="Increase (%)" VerticalAlignment="Center" />
-                                    <NumericUpDown Grid.Column="1" x:Name="PercentLimit" Minimum="0" Maximum="1000000" Increment="5" />
-                                    <TextBlock Grid.Row="1" Text="Increase (s)" VerticalAlignment="Center" />
-                                    <NumericUpDown Grid.Row="1" Grid.Column="1" x:Name="TimeLimit" Minimum="0" Maximum="86400" Increment="0.1" />
-                                </Grid>
-                                <TextBlock x:Name="ThresholdError" Foreground="{DynamicResource ErrorText}" TextWrapping="Wrap" />
-                                <Button x:Name="SaveLimits" Content="Apply" HorizontalAlignment="Right" />
-                            </StackPanel>
-                        </Flyout>
-                    </Button.Flyout>
-                </Button>
-            </Grid>
-        </Border>
-        <Grid Grid.Row="1" Margin="6">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="3*" MinHeight="110" />
-                <RowDefinition Height="4" />
-                <RowDefinition Height="7*" MinHeight="295" />
-            </Grid.RowDefinitions>
-            <Border Classes="island">
-                <Grid RowDefinitions="Auto,Auto,*">
-                    <Grid ColumnDefinitions="*,Auto" Margin="7,5">
-                        <TextBlock Classes="section" Text="Saved runs" />
-                        <TextBlock Grid.Column="1" x:Name="CountLabel" Classes="muted" FontSize="11" VerticalAlignment="Center" />
-                    </Grid>
-                    <Border Grid.Row="1" Classes="columns">
-                        <Grid ColumnDefinitions="166,*,60,60,60,60,100,82,82">
-                            <TextBlock Text="Saved" />
-                            <TextBlock Grid.Column="1" Text="Name / notes" />
-                            <TextBlock Grid.Column="7" Text="Size" />
-                            <TextBlock Grid.Column="2" Text="Total" />
-                            <TextBlock Grid.Column="3" Text="Passed" />
-                            <TextBlock Grid.Column="4" Text="Failed" />
-                            <TextBlock Grid.Column="5" Text="Skipped" />
-                            <TextBlock Grid.Column="6" Text="Elapsed" />
-                            <TextBlock Grid.Column="8" Text="Status" />
-                        </Grid>
-                    </Border>
-                    <ListBox Grid.Row="2" x:Name="Runs" Classes="table" AutomationProperties.Name="Saved test runs"
-                             SelectionMode="Multiple" KeyDown="RunsKeyDown" ContextRequested="OpenRunMenu" DoubleTapped="OpenRunResults">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="local:HistoryRow">
-                                <Grid Classes="cells" ColumnDefinitions="166,*,60,60,60,60,100,82,82" Margin="7,0,16,0" ToolTip.Tip="{Binding Hint}">
-                                    <TextBlock Text="{Binding Run}" ToolTip.Tip="{Binding Stats.Version}" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Description}" Margin="0,0,8,0" />
-                                    <TextBlock Grid.Column="7" Classes="number muted" Text="{Binding Size}" />
-                                    <TextBlock Grid.Column="2" Classes="number" Text="{Binding Stats.Total}" />
-                                    <TextBlock Grid.Column="3" Classes="number fixed" Text="{Binding Stats.Passed}" />
-                                    <TextBlock Grid.Column="4" Classes="number regression" Text="{Binding Stats.Failed}" />
-                                    <TextBlock Grid.Column="5" Classes="number" Text="{Binding Stats.Skipped}" Foreground="{DynamicResource SkippedText}" />
-                                    <TextBlock Grid.Column="6" Classes="number muted" Text="{Binding Stats.Duration}" />
-                                    <TextBlock Grid.Column="8" Text="{Binding Label}" FontWeight="SemiBold" Foreground="{DynamicResource ActiveText}" />
-                                </Grid>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                    <TextBlock Grid.Row="2" x:Name="NoRuns" Classes="muted" Text="No saved runs" IsVisible="False"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Grid>
-            </Border>
-            <GridSplitter Grid.Row="1" Classes="hsplit" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" />
-            <Border Grid.Row="2" Classes="island">
-                <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*">
-                    <Grid ColumnDefinitions="*,Auto" Margin="7,5">
-                        <TextBlock Classes="section" Text="Run comparison" VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="1" x:Name="Highlights" Orientation="Horizontal" Spacing="6" IsVisible="False">
-                                <Border Classes="pill pillError">
-                                    <TextBlock x:Name="Regressions" FontSize="11.5" Foreground="{DynamicResource ErrorText}" />
-                                </Border>
-                                <Border Classes="pill pillSuccess">
-                                    <TextBlock x:Name="Fixes" FontSize="11.5" Foreground="{DynamicResource SuccessText}" />
-                                </Border>
-                                <Border Classes="pill pillSkipped">
-                                    <TextBlock x:Name="Slowdowns" FontSize="11.5" Foreground="{DynamicResource SkippedText}" />
-                                </Border>
-                        </StackPanel>
-                    </Grid>
-                    <Grid Grid.Row="1" x:Name="Pair" ColumnDefinitions="*,Auto,*" ColumnSpacing="10" Margin="7,0,7,4">
-                            <Grid Grid.Column="0" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="3">
-                                <TextBlock Classes="section" Text="A · Reference" VerticalAlignment="Center" />
-                                <ComboBox Grid.Column="1" x:Name="Baseline" HorizontalAlignment="Stretch" PlaceholderText="No earlier run"
-                                          AutomationProperties.Name="Reference run" />
-                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" x:Name="BeforeSummary" Classes="muted"
-                                           FontSize="11" TextWrapping="Wrap" />
-                            </Grid>
-                        <Button Grid.Column="1" x:Name="Swap" Classes="toolbar runControl" Height="24" VerticalAlignment="Top"
-                                ToolTip.Tip="Swap A and B" AutomationProperties.Name="Swap runs">
-                            <PathIcon Width="14" Height="14" Data="M0 3 H12 L10 1 L11 0 L15 4 L11 8 L10 7 L12 5 H0 Z M16 11 H4 L6 9 L5 8 L1 12 L5 16 L6 15 L4 13 H16 Z" />
+    <TabControl x:Name="HistoryTabs" SelectedIndex="0" Padding="0">
+        <TabItem Header="Run History">
+            <Grid RowDefinitions="Auto,*">
+                <Border Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}"
+                        BorderThickness="0,0,0,1" Padding="8,5">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <TextBlock x:Name="PinLabel" Classes="muted" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" />
+                        <Button Grid.Column="1" x:Name="StorageButton" Classes="toolbar" Content="Storage" IsEnabled="False">
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedRight" Opening="OpenStorage">
+                                    <StackPanel Spacing="8" Width="300">
+                                        <TextBlock Text="History for this assembly" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="Usage" Classes="muted" />
+                                        <Grid ColumnDefinitions="*,128">
+                                            <TextBlock Text="Keep latest runs" VerticalAlignment="Center" />
+                                            <NumericUpDown Grid.Column="1" x:Name="KeepLimit" Minimum="0" Maximum="100000" FormatString="0" />
+                                        </Grid>
+                                        <TextBlock Text="Use 0 for unlimited history. Older runs are deleted when you apply the limit and after each new run. The baseline is always kept." TextWrapping="Wrap" />
+                                        <TextBlock x:Name="StorageError" Foreground="{DynamicResource ErrorText}" TextWrapping="Wrap" />
+                                        <Button x:Name="ApplyLimit" Classes="toolbar" Content="Apply" HorizontalAlignment="Right" Click="ApplyStorage" />
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
                         </Button>
-                            <Grid Grid.Column="2" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="3">
-                                <TextBlock Classes="section" Text="B · Comparison" VerticalAlignment="Center" />
-                                <ComboBox Grid.Column="1" x:Name="Comparison" HorizontalAlignment="Stretch" PlaceholderText="No saved runs"
-                                          AutomationProperties.Name="Comparison run" />
-                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" x:Name="AfterSummary" Classes="muted"
-                                           FontSize="11" TextWrapping="Wrap" />
+                        <Button Grid.Column="2" x:Name="ThresholdButton" Classes="toolbar" Content="Thresholds" ToolTip.Tip="Configure slowdown thresholds">
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedRight">
+                                    <StackPanel Spacing="8" Width="280">
+                                        <TextBlock Text="Flag slower passing tests" FontWeight="SemiBold" />
+                                        <TextBlock Text="Both increases must exceed the limits." TextWrapping="Wrap" />
+                                        <Grid ColumnDefinitions="*,128" RowDefinitions="Auto,Auto" RowSpacing="6">
+                                            <TextBlock Text="Increase (%)" VerticalAlignment="Center" />
+                                            <NumericUpDown Grid.Column="1" x:Name="PercentLimit" Minimum="0" Maximum="1000000" Increment="5" />
+                                            <TextBlock Grid.Row="1" Text="Increase (s)" VerticalAlignment="Center" />
+                                            <NumericUpDown Grid.Row="1" Grid.Column="1" x:Name="TimeLimit" Minimum="0" Maximum="86400" Increment="0.1" />
+                                        </Grid>
+                                        <TextBlock x:Name="ThresholdError" Foreground="{DynamicResource ErrorText}" TextWrapping="Wrap" />
+                                        <Button x:Name="SaveLimits" Content="Apply" HorizontalAlignment="Right" />
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </Grid>
+                </Border>
+                <Grid Grid.Row="1" Margin="6">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="3*" MinHeight="110" />
+                        <RowDefinition Height="4" />
+                        <RowDefinition Height="7*" MinHeight="295" />
+                    </Grid.RowDefinitions>
+                    <Border Classes="island">
+                        <Grid RowDefinitions="Auto,Auto,*">
+                            <Grid ColumnDefinitions="*,Auto" Margin="7,5">
+                                <TextBlock Classes="section" Text="Saved runs" />
+                                <TextBlock Grid.Column="1" x:Name="CountLabel" Classes="muted" FontSize="11" VerticalAlignment="Center" />
                             </Grid>
-                    </Grid>
-                    <TextBlock Grid.Row="2" x:Name="Summary" Classes="muted" TextWrapping="Wrap" FontSize="11.5" Margin="7,1,7,6" />
-                    <Grid Grid.Row="3" x:Name="Filters" ColumnDefinitions="*,150,156,Auto" ColumnSpacing="5" Margin="6,0,6,5">
-                        <TextBox x:Name="Search" PlaceholderText="Search tests" Padding="25,2,6,2" Height="24" />
-                        <PathIcon Data="M6 0 A6 6 0 1 0 9.6 10.8 L14 15.2 15.2 14 10.8 9.6 A6 6 0 0 0 6 0 Z M6 1.5 A4.5 4.5 0 1 1 5.99 1.5 Z"
-                                  Width="12" Height="12" Margin="7,0" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                  IsHitTestVisible="False" Foreground="{DynamicResource MutedText}" />
-                        <ComboBox Grid.Column="1" x:Name="Filter" HorizontalAlignment="Stretch" AutomationProperties.Name="Filter by change" />
-                        <ComboBox Grid.Column="2" x:Name="SortOrder" HorizontalAlignment="Stretch" AutomationProperties.Name="Sort comparisons" />
-                        <TextBlock Grid.Column="3" x:Name="RowCount" FontSize="11" VerticalAlignment="Center" Classes="muted" Margin="4,0" />
-                    </Grid>
-                    <Border Grid.Row="4" Classes="columns" IsVisible="{Binding #Pair.IsVisible}">
-                        <Grid ColumnDefinitions="*,154,154,90,78,100">
-                            <TextBlock Text="Test" />
-                            <TextBlock Grid.Column="1" Text="A · Result / time" />
-                            <TextBlock Grid.Column="2" Text="B · Result / time" />
-                            <TextBlock Grid.Column="3" Text="B − A" />
-                            <TextBlock Grid.Column="4" Text="Change %" />
-                            <TextBlock Grid.Column="5" Text="Result" />
+                            <Border Grid.Row="1" Classes="columns">
+                                <Grid ColumnDefinitions="166,*,60,60,60,60,100,82,82">
+                                    <TextBlock Text="Saved" />
+                                    <TextBlock Grid.Column="1" Text="Name / notes" />
+                                    <TextBlock Grid.Column="7" Text="Size" />
+                                    <TextBlock Grid.Column="2" Text="Total" />
+                                    <TextBlock Grid.Column="3" Text="Passed" />
+                                    <TextBlock Grid.Column="4" Text="Failed" />
+                                    <TextBlock Grid.Column="5" Text="Skipped" />
+                                    <TextBlock Grid.Column="6" Text="Elapsed" />
+                                    <TextBlock Grid.Column="8" Text="Status" />
+                                </Grid>
+                            </Border>
+                            <ListBox Grid.Row="2" x:Name="Runs" Classes="table" AutomationProperties.Name="Saved test runs"
+                                     SelectionMode="Multiple" KeyDown="RunsKeyDown" ContextRequested="OpenRunMenu" DoubleTapped="OpenRunResults">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="local:HistoryRow">
+                                        <Grid Classes="cells" ColumnDefinitions="166,*,60,60,60,60,100,82,82" Margin="7,0,16,0" ToolTip.Tip="{Binding Hint}">
+                                            <TextBlock Text="{Binding Run}" ToolTip.Tip="{Binding Stats.Version}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Description}" Margin="0,0,8,0" />
+                                            <TextBlock Grid.Column="7" Classes="number muted" Text="{Binding Size}" />
+                                            <TextBlock Grid.Column="2" Classes="number" Text="{Binding Stats.Total}" />
+                                            <TextBlock Grid.Column="3" Classes="number fixed" Text="{Binding Stats.Passed}" />
+                                            <TextBlock Grid.Column="4" Classes="number regression" Text="{Binding Stats.Failed}" />
+                                            <TextBlock Grid.Column="5" Classes="number" Text="{Binding Stats.Skipped}" Foreground="{DynamicResource SkippedText}" />
+                                            <TextBlock Grid.Column="6" Classes="number muted" Text="{Binding Stats.Duration}" />
+                                            <TextBlock Grid.Column="8" Text="{Binding Label}" FontWeight="SemiBold" Foreground="{DynamicResource ActiveText}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Grid.Row="2" x:Name="NoRuns" Classes="muted" Text="No saved runs" IsVisible="False"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Grid>
                     </Border>
-                    <ListBox Grid.Row="5" x:Name="Rows" Classes="table" AutomationProperties.Name="Test differences">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="local:RunDifference">
-                                <Border Background="Transparent" Padding="7,0,16,0" DoubleTapped="CompareFailure">
-                                    <Border.ContextMenu>
-                                        <ContextMenu>
-                                            <MenuItem Header="Compare failure" IsEnabled="{Binding CanInspect}" Click="CompareFailure">
-                                                <MenuItem.Icon>
-                                                    <PathIcon Width="14" Height="13" Data="M0 1 H7 V15 H0 Z M1.5 2.5 V13.5 H5.5 V2.5 Z M9 1 H16 V15 H9 Z M10.5 2.5 V13.5 H14.5 V2.5 Z" />
-                                                </MenuItem.Icon>
-                                            </MenuItem>
-                                        </ContextMenu>
-                                    </Border.ContextMenu>
-                                    <Grid Classes="cells" ColumnDefinitions="*,154,154,90,78,100">
-                                        <TextBlock Text="{Binding FullName}" Margin="0,0,10,0" ToolTip.Tip="{Binding FullName}" />
-                                        <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="5" Margin="0,0,6,0">
-                                            <local:OutcomeIcon Outcome="{Binding Before.Outcome, FallbackValue=''}" VerticalAlignment="Center"
-                                                               IsVisible="{Binding Before, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                                            <TextBlock Grid.Column="1" Text="{Binding BeforeText}" FontSize="11.5" ToolTip.Tip="{Binding BeforeText}" />
-                                        </Grid>
-                                        <Grid Grid.Column="2" ColumnDefinitions="Auto,*" ColumnSpacing="5" Margin="0,0,6,0">
-                                            <local:OutcomeIcon Outcome="{Binding After.Outcome, FallbackValue=''}" VerticalAlignment="Center"
-                                                               IsVisible="{Binding After, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                                            <TextBlock Grid.Column="1" Text="{Binding AfterText}" FontSize="11.5" ToolTip.Tip="{Binding AfterText}" />
-                                        </Grid>
-                                        <TextBlock Grid.Column="3" Classes="number" Text="{Binding DeltaText}" ToolTip.Tip="{Binding DeltaText}" />
-                                        <TextBlock Grid.Column="4" Classes="number" Text="{Binding PercentText}" ToolTip.Tip="{Binding PercentText}"
-                                                   Classes.regression="{Binding Slower}" />
-                                        <TextBlock Grid.Column="5" Text="{Binding Label}" FontWeight="SemiBold" FontSize="11.5"
-                                                   Classes.regression="{Binding Regression}" Classes.fixed="{Binding Fixed}" />
+                    <GridSplitter Grid.Row="1" Classes="hsplit" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" />
+                    <Border Grid.Row="2" Classes="island">
+                        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*">
+                            <Grid ColumnDefinitions="*,Auto" Margin="7,5">
+                                <TextBlock Classes="section" Text="Run comparison" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" x:Name="Highlights" Orientation="Horizontal" Spacing="6" IsVisible="False">
+                                        <Border Classes="pill pillError">
+                                            <TextBlock x:Name="Regressions" FontSize="11.5" Foreground="{DynamicResource ErrorText}" />
+                                        </Border>
+                                        <Border Classes="pill pillSuccess">
+                                            <TextBlock x:Name="Fixes" FontSize="11.5" Foreground="{DynamicResource SuccessText}" />
+                                        </Border>
+                                        <Border Classes="pill pillSkipped">
+                                            <TextBlock x:Name="Slowdowns" FontSize="11.5" Foreground="{DynamicResource SkippedText}" />
+                                        </Border>
+                                </StackPanel>
+                            </Grid>
+                            <Grid Grid.Row="1" x:Name="Pair" ColumnDefinitions="*,Auto,*" ColumnSpacing="10" Margin="7,0,7,4">
+                                    <Grid Grid.Column="0" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="3">
+                                        <TextBlock Classes="section" Text="A · Reference" VerticalAlignment="Center" />
+                                        <ComboBox Grid.Column="1" x:Name="Baseline" HorizontalAlignment="Stretch" PlaceholderText="No earlier run"
+                                                  AutomationProperties.Name="Reference run" />
+                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" x:Name="BeforeSummary" Classes="muted"
+                                                   FontSize="11" TextWrapping="Wrap" />
                                     </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                    <TextBlock Grid.Row="5" x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="muted" />
+                                <Button Grid.Column="1" x:Name="Swap" Classes="toolbar runControl" Height="24" VerticalAlignment="Top"
+                                        ToolTip.Tip="Swap A and B" AutomationProperties.Name="Swap runs">
+                                    <PathIcon Width="14" Height="14" Data="M0 3 H12 L10 1 L11 0 L15 4 L11 8 L10 7 L12 5 H0 Z M16 11 H4 L6 9 L5 8 L1 12 L5 16 L6 15 L4 13 H16 Z" />
+                                </Button>
+                                    <Grid Grid.Column="2" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="3">
+                                        <TextBlock Classes="section" Text="B · Comparison" VerticalAlignment="Center" />
+                                        <ComboBox Grid.Column="1" x:Name="Comparison" HorizontalAlignment="Stretch" PlaceholderText="No saved runs"
+                                                  AutomationProperties.Name="Comparison run" />
+                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" x:Name="AfterSummary" Classes="muted"
+                                                   FontSize="11" TextWrapping="Wrap" />
+                                    </Grid>
+                            </Grid>
+                            <TextBlock Grid.Row="2" x:Name="Summary" Classes="muted" TextWrapping="Wrap" FontSize="11.5" Margin="7,1,7,6" />
+                            <Grid Grid.Row="3" x:Name="Filters" ColumnDefinitions="*,150,156,Auto" ColumnSpacing="5" Margin="6,0,6,5">
+                                <TextBox x:Name="Search" PlaceholderText="Search tests" Padding="25,2,6,2" Height="24" />
+                                <PathIcon Data="M6 0 A6 6 0 1 0 9.6 10.8 L14 15.2 15.2 14 10.8 9.6 A6 6 0 0 0 6 0 Z M6 1.5 A4.5 4.5 0 1 1 5.99 1.5 Z"
+                                          Width="12" Height="12" Margin="7,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                          IsHitTestVisible="False" Foreground="{DynamicResource MutedText}" />
+                                <ComboBox Grid.Column="1" x:Name="Filter" HorizontalAlignment="Stretch" AutomationProperties.Name="Filter by change" />
+                                <ComboBox Grid.Column="2" x:Name="SortOrder" HorizontalAlignment="Stretch" AutomationProperties.Name="Sort comparisons" />
+                                <TextBlock Grid.Column="3" x:Name="RowCount" FontSize="11" VerticalAlignment="Center" Classes="muted" Margin="4,0" />
+                            </Grid>
+                            <Border Grid.Row="4" Classes="columns" IsVisible="{Binding #Pair.IsVisible}">
+                                <Grid ColumnDefinitions="*,154,154,90,78,100">
+                                    <TextBlock Text="Test" />
+                                    <TextBlock Grid.Column="1" Text="A · Result / time" />
+                                    <TextBlock Grid.Column="2" Text="B · Result / time" />
+                                    <TextBlock Grid.Column="3" Text="B − A" />
+                                    <TextBlock Grid.Column="4" Text="Change %" />
+                                    <TextBlock Grid.Column="5" Text="Result" />
+                                </Grid>
+                            </Border>
+                            <ListBox Grid.Row="5" x:Name="Rows" Classes="table" AutomationProperties.Name="Test differences">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="local:RunDifference">
+                                        <Border Background="Transparent" Padding="7,0,16,0" DoubleTapped="CompareFailure">
+                                            <Border.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Compare failure" IsEnabled="{Binding CanInspect}" Click="CompareFailure">
+                                                        <MenuItem.Icon>
+                                                            <PathIcon Width="14" Height="13" Data="M0 1 H7 V15 H0 Z M1.5 2.5 V13.5 H5.5 V2.5 Z M9 1 H16 V15 H9 Z M10.5 2.5 V13.5 H14.5 V2.5 Z" />
+                                                        </MenuItem.Icon>
+                                                    </MenuItem>
+                                                </ContextMenu>
+                                            </Border.ContextMenu>
+                                            <Grid Classes="cells" ColumnDefinitions="*,154,154,90,78,100">
+                                                <TextBlock Text="{Binding FullName}" Margin="0,0,10,0" ToolTip.Tip="{Binding FullName}" />
+                                                <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="5" Margin="0,0,6,0">
+                                                    <local:OutcomeIcon Outcome="{Binding Before.Outcome, FallbackValue=''}" VerticalAlignment="Center"
+                                                                       IsVisible="{Binding Before, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding BeforeText}" FontSize="11.5" ToolTip.Tip="{Binding BeforeText}" />
+                                                </Grid>
+                                                <Grid Grid.Column="2" ColumnDefinitions="Auto,*" ColumnSpacing="5" Margin="0,0,6,0">
+                                                    <local:OutcomeIcon Outcome="{Binding After.Outcome, FallbackValue=''}" VerticalAlignment="Center"
+                                                                       IsVisible="{Binding After, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding AfterText}" FontSize="11.5" ToolTip.Tip="{Binding AfterText}" />
+                                                </Grid>
+                                                <TextBlock Grid.Column="3" Classes="number" Text="{Binding DeltaText}" ToolTip.Tip="{Binding DeltaText}" />
+                                                <TextBlock Grid.Column="4" Classes="number" Text="{Binding PercentText}" ToolTip.Tip="{Binding PercentText}"
+                                                           Classes.regression="{Binding Slower}" />
+                                                <TextBlock Grid.Column="5" Text="{Binding Label}" FontWeight="SemiBold" FontSize="11.5"
+                                                           Classes.regression="{Binding Regression}" Classes.fixed="{Binding Fixed}" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Grid.Row="5" x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="muted" />
+                        </Grid>
+                    </Border>
                 </Grid>
-            </Border>
-        </Grid>
-    </Grid>
+            </Grid>
+        </TabItem>
+        <TabItem x:Name="FlakyTab" Header="Flaky Tests"
+                 ToolTip.Tip="Tests that both passed and failed in the selected runs" />
+    </TabControl>
 </Window>

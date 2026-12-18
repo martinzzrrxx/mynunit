@@ -52,12 +52,12 @@ internal sealed partial class TestHistoryWindow : Window
 
     private void Display(TestHistory history)
     {
-        var total = history.Passed + history.Failed;
-        Rate.Text = total == 0 ? "—" : $"{100m * history.Passed / total:0.#}%";
-        Passed.Text = history.Passed.ToString("N0");
-        Failed.Text = history.Failed.ToString("N0");
-        Switches.Text = total < 2 ? "—" : history.Changes.ToString("N0");
-        Streak.Text = total == 0 ? "—" : $"{history.Streak:N0} {history.Latest.ToLowerInvariant()}";
+        var stats = history.Stats;
+        Rate.Text = stats.RateText;
+        Passed.Text = stats.Passed.ToString("N0");
+        Failed.Text = stats.Failed.ToString("N0");
+        Switches.Text = stats.Total < 2 ? "—" : stats.Changes.ToString("N0");
+        Streak.Text = stats.StreakText;
         var trend = history.Trend;
         Average.Text = trend.Length == 0 ? "—" : Workspace.FormatSeconds(trend.Average(r => r.Seconds!.Value));
         DurationFilter.SelectionChanged += (_, _) => ShowTrend(trend);

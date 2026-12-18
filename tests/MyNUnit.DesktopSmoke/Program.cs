@@ -258,7 +258,7 @@ await session.Dispatch<int>(async () =>
             Require(runs.Length == 2 && runs[1].Run.File == legacy &&
                 model.Comparison?.Rows.Single().Change == "Still failed", "Two failures did not compare automatically.");
             var perTest = await model.TestHistoryAsync(failed.Case!.FullName, timeout.Token);
-            Require(perTest is { Failed: 2, Passed: 0, Changes: 0, Streak: 2, Trend.Length: 2 } &&
+            Require(perTest is { Stats: { Failed: 2, Passed: 0, Changes: 0, Streak: 2 }, Trend.Length: 2 } &&
                 perTest.Trend[0].Archive.Run.File == legacy &&
                 perTest.Trend[0].Seconds == RunHistory.ReadResults(runs[1].Run, true).Single().Seconds,
                 "Test history lost a saved failure, legacy timing or reversed the trend.");
@@ -272,7 +272,7 @@ await session.Dispatch<int>(async () =>
                 System.Text.Json.JsonSerializer.Serialize(stream, new { Cases = new[] { test, test } });
             }
             Require(await model.TestHistoryAsync(failed.Case.FullName, timeout.Token) is
-                { Ambiguous: 1, Unreadable: 1, Rows.Length: 2, Failed: 2, Passed: 0 },
+                { Ambiguous: 1, Unreadable: 1, Rows.Length: 2, Stats: { Failed: 2, Passed: 0 } },
                 "A duplicate or unreadable run affected individual results.");
             Require((await model.TestHistoryAsync(failed.Case.FullName.ToUpperInvariant(), timeout.Token)).Rows.Length == 0,
                 "Test history matched the wrong name.");
@@ -281,7 +281,7 @@ await session.Dispatch<int>(async () =>
             var mixed = new TestHistory([
                 new(runs[0], "Passed", 0), new(runs[0], "Skipped", null), new(runs[0], "Passed", null),
                 new(runs[0], "Failed", 1), new(runs[0], "Interrupted", null), new(runs[0], "Passed", 2)], 0, 0);
-            Require(mixed is { Passed: 3, Failed: 1, Changes: 2, Streak: 2, Latest: "Passed" } &&
+            Require(mixed.Stats is { Passed: 3, Failed: 1, Changes: 2, Streak: 2, Latest: "Passed" } &&
                 mixed.Trend.Select(p => p.Seconds).SequenceEqual(new decimal?[] { 2, 1, 0 }),
                 "Stability statistics or timed samples included non-results.");
             var historyDialog = new RunHistoryWindow(model);
@@ -614,6 +614,7 @@ await session.Dispatch<int>(async () =>
                 await restarted.RemoveRunsAsync([oldest]);
                 Require(restarted.ListRuns().Length == 0 && !Directory.EnumerateFiles(archiveFolder, "*.notes.json").Any(),
                     "Removing the last run left history or notes behind.");
+                await VerifyFlakyTests(reopened, restarted, archiveFolder);
             }
             finally
             {
@@ -626,6 +627,106 @@ await session.Dispatch<int>(async () =>
                 host.Close();
             folder.Delete(recursive: true);
         }
+    }
+
+    async Task VerifyFlakyTests(MainWindow host, Workspace model, string directory)
+    {
+        var names = FindCases(model.TestTree).Where(t => t.Name.StartsWith("WritesAllOutput("))
+            .Select(t => t.Case!.FullName).Order().ToArray();
+        Require(names.Length == 3, "Expected three current parameterized tests.");
+        for (int i = 0; i < 11; i++)
+        {
+            var file = Path.Combine(directory, $"20260101-000000-0000000-{Guid.NewGuid():N}.zip");
+            var cases = new List<object>();
+            void Add(string name, string outcome) => cases.Add(new { FullName = name, Outcome = outcome, Seconds = 0.1 });
+            Add(names[0], i % 2 == 0 ? "Passed" : "Failed");
+            Add(names[1], i < 3 ? "Failed" : i == 3 ? "Skipped" : "Passed");
+            Add(names[2], i == 10 ? "Failed" : "Passed");
+            if (i == 1)
+                Add(names[2], "Failed");
+            Add("Removed.Test", i == 1 ? "Failed" : "Passed");
+            using (var zip = ZipFile.Open(file, ZipArchiveMode.Create))
+            {
+                using (var stream = zip.CreateEntry("summary.json").Open())
+                    System.Text.Json.JsonSerializer.Serialize(stream, new { Cases = cases.ToArray() });
+                using var writer = new StreamWriter(zip.CreateEntry("results.xml").Open());
+                writer.Write("<test-run/>");
+            }
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-i - 1));
+        }
+        var recent = await model.AnalyzeFlakyTestsAsync(10, timeout.Token);
+        Require(recent is { Scanned: 10, Ambiguous: 1, Tests.Length: 2 } &&
+            recent.Tests.Single(t => t.FullName == names[0]).Stats is { Changes: 9, PassRate: 50 } &&
+            recent.Tests.Single(t => t.FullName == names[1]).Stats is { Changes: 1, FailureStreak: 3, Total: 9 },
+            "Flaky analysis included a duplicate, skipped, missing or out-of-range result.");
+        model.Search = "FailsWithSourceLocation";
+        host.FindControl<Button>("HistoryButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var history = host.OwnedWindows.OfType<RunHistoryWindow>().Single();
+        var tabs = history.FindControl<TabControl>("HistoryTabs")!;
+        var flakyTab = history.FindControl<TabItem>("FlakyTab")!;
+        Require(tabs.SelectedIndex == 0 && flakyTab.Content == null, "Flaky analysis should load on demand.");
+        while (!history.FindControl<Button>("StorageButton")!.IsEnabled)
+            await Task.Delay(10, timeout.Token);
+        var runs = history.FindControl<ListBox>("Runs")!;
+        runs.SelectedIndex = 10;
+        runs.ScrollIntoView(10);
+        history.UpdateLayout();
+        var search = history.FindControl<TextBox>("Search")!;
+        search.Text = "Writes";
+        Tap(history, flakyTab, new Point(20, 12));
+        var flaky = (FlakyTestsView)flakyTab.Content!;
+        var rows = flaky.FindControl<ListBox>("Rows")!;
+        while (rows.ItemCount != 3)
+            await Task.Delay(10, timeout.Token);
+        tabs.SelectedIndex = 0;
+        history.UpdateLayout();
+        Require(search.Text == "Writes" && runs.SelectedIndex == 10 && runs.ContainerFromIndex(10) != null,
+            "Switching tabs reset run history.");
+        runs.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Delete });
+        var confirm = history.OwnedWindows.OfType<HistoryActionWindow>().Single();
+        confirm.FindControl<Button>("ConfirmAction")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        while (!flakyTab.IsEnabled || runs.ItemCount != 10)
+            await Task.Delay(10, timeout.Token);
+        tabs.SelectedIndex = 1;
+        while (rows.ItemCount != 2)
+            await Task.Delay(10, timeout.Token);
+        Require(rows.Items.Cast<FlakyTest>().All(t => t.FullName != names[2]), "Deletion left stale flaky results.");
+        var range = flaky.FindControl<ComboBox>("Range")!;
+        range.SelectedIndex = 2;
+        range.SelectedIndex = 3;
+        range.SelectedIndex = 0;
+        while (rows.ItemCount != 2)
+            await Task.Delay(10, timeout.Token);
+        Require(((FlakyTest)rows.Items[0]!).FullName == names[0], "Expected most switches first.");
+        rows.SelectedIndex = 0;
+        var sort = flaky.FindControl<ComboBox>("SortOrder")!;
+        sort.SelectedItem = "Longest failure streak";
+        Require(((FlakyTest)rows.Items[0]!).FullName == names[1] && rows.SelectedIndex == 1,
+            "Sorting lost the selected flaky test or ranked the wrong failure streak.");
+        tabs.SelectedIndex = 0;
+        history.UpdateLayout();
+        tabs.SelectedIndex = 1;
+        history.UpdateLayout();
+        Require(range.SelectedIndex == 0 && sort.SelectedIndex == 3 && rows.SelectedIndex == 1,
+            "Switching tabs reset flaky test filters, sorting or selection.");
+        sort.SelectedItem = "Lowest pass rate";
+        history.UpdateLayout();
+        var item = (ListBoxItem)rows.ContainerFromIndex(0)!;
+        Tap(history, item, new Point(25, 12));
+        Tap(history, item, new Point(25, 12));
+        var details = history.OwnedWindows.OfType<TestHistoryWindow>().Single();
+        Require(details.Title!.Contains(names[0]), "Flaky row opened a different test.");
+        details.Close();
+        rows.UnselectAll();
+        flaky.FindControl<Button>("SelectAll")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var rerun = flaky.FindControl<Button>("Rerun")!;
+        Require(rerun.IsEnabled && rows.SelectedItems!.Count == 2, "Cannot rerun the selected flaky tests.");
+        rerun.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        while (history.IsVisible || model.IsBusy || model.Progress.Total != 2)
+            await Task.Delay(10, timeout.Token);
+        Require(model.Progress.Completed == 2 && model.Progress.Tiles.Select(t => t.FullName).Order().SequenceEqual(names.Take(2)) &&
+            model.ListRuns()[0].Stats?.Scope == "Flaky tests" && model.Search == "FailsWithSourceLocation",
+            "Flaky rerun did not preserve the explorer filter or run exactly the selected tests.");
     }
 
     async Task VerifyProcessUsage()

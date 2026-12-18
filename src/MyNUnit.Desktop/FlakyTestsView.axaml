@@ -1,0 +1,66 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:MyNUnit.Desktop"
+        x:Class="MyNUnit.Desktop.FlakyTestsView">
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}"
+                BorderThickness="0,0,0,1" Padding="10,6">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="8">
+                <TextBlock Text="History" Classes="muted" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" x:Name="Range" Width="140" AutomationProperties.Name="History range" />
+                <TextBlock Grid.Column="3" Text="Sort by" Classes="muted" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="4" x:Name="SortOrder" Width="204" AutomationProperties.Name="Sort flaky tests" />
+            </Grid>
+        </Border>
+        <Border Grid.Row="1" Margin="8" Background="{DynamicResource PanelBackground}"
+                CornerRadius="{DynamicResource ControlCornerRadius}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="1">
+            <Grid RowDefinitions="Auto,*">
+                <Border Background="{DynamicResource PanelHeaderBackground}" Padding="10,8,26,8">
+                    <Grid ColumnDefinitions="*,58,72,72,86,82,122">
+                        <TextBlock Text="Test" />
+                        <TextBlock Grid.Column="1" Text="Runs" ToolTip.Tip="Passed and failed results only" />
+                        <TextBlock Grid.Column="2" Text="Passed" />
+                        <TextBlock Grid.Column="3" Text="Failed" />
+                        <TextBlock Grid.Column="4" Text="Pass rate" />
+                        <TextBlock Grid.Column="5" Text="Switches" ToolTip.Tip="Changes between passed and failed" />
+                        <TextBlock Grid.Column="6" Text="Current streak" ToolTip.Tip="Consecutive passes or failures ending with the latest result" />
+                    </Grid>
+                </Border>
+                <ListBox x:Name="Rows" Grid.Row="1" SelectionMode="Multiple" Background="Transparent"
+                         BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.Styles>
+                        <Style Selector="ListBoxItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Padding" Value="10,6" />
+                            <Setter Property="MinHeight" Value="28" />
+                        </Style>
+                    </ListBox.Styles>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="local:FlakyTest">
+                            <Grid ColumnDefinitions="*,58,72,72,86,82,122">
+                                <TextBlock Text="{Binding FullName}" ToolTip.Tip="{Binding FullName}" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                <TextBlock Grid.Column="1" Text="{Binding Stats.Total}" />
+                                <TextBlock Grid.Column="2" Text="{Binding Stats.Passed}" Foreground="{DynamicResource SuccessText}" />
+                                <TextBlock Grid.Column="3" Text="{Binding Stats.Failed}" Foreground="{DynamicResource ErrorText}" />
+                                <TextBlock Grid.Column="4" Text="{Binding Stats.RateText}" />
+                                <TextBlock Grid.Column="5" Text="{Binding Stats.Changes}" />
+                                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="6">
+                                    <local:OutcomeIcon Outcome="{Binding Stats.Latest}" />
+                                    <TextBlock Text="{Binding Stats.StreakText}" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Grid.Row="1" x:Name="Empty" Classes="muted" HorizontalAlignment="Center"
+                           VerticalAlignment="Center" TextWrapping="Wrap" Margin="16" />
+            </Grid>
+        </Border>
+        <Grid Grid.Row="2" Margin="10,0,10,8" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+            <TextBlock x:Name="Summary" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button Grid.Column="1" x:Name="SelectAll" Content="Select all" Classes="toolbar" IsEnabled="False" />
+            <Button Grid.Column="2" x:Name="Rerun" Content="Rerun selected" Classes="toolbar" IsEnabled="False"
+                    ToolTip.Tip="Run the selected tests once, regardless of explorer filters" />
+        </Grid>
+    </Grid>
+</UserControl>

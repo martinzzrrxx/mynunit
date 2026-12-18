@@ -718,7 +718,8 @@ internal sealed partial class Workspace : Bindable
 
     public Task RunCheckedMatchesAsync() => RunAsync(CheckedMatches(), "Checked tests");
 
-    public Task RerunFailedAsync() => RunAsync(results.Where(pair => IsFailed(pair.Value)).Select(pair => pair.Key).ToArray(), null);
+    public Task RerunFailedAsync() => RunAsync(results.Where(pair => IsFailed(pair.Value)).Select(pair => pair.Key).ToArray(),
+        "Rerun failed", includeFilters: false);
 
     public void Stop() => operation?.Cancel();
 
@@ -755,14 +756,12 @@ internal sealed partial class Workspace : Bindable
     private string[] CheckedMatches() => matches.Where(test => checkedTests.Contains(test.FullName))
         .Select(test => test.FullName).ToArray();
 
-    private async Task RunAsync(string[] names, string? scope)
+    private async Task RunAsync(string[] names, string scope, bool includeFilters = true)
     {
         if (loadedAssembly is null || loadedAssembly != AssemblyPath || IsBusy || names.Length == 0)
             return;
 
-        if (scope == null)
-            scope = "Rerun failed";
-        else
+        if (includeFilters)
         {
             if (Search.Length > 0) scope += $" · Search: {Search}";
             if (HasAdvancedRule) scope += $" · Rule: {AdvancedRule}";

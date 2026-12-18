@@ -13,15 +13,44 @@ internal sealed record TestRunPoint(HistoryRow Archive, string Outcome, decimal?
     public bool Completed => Outcome is "Passed" or "Failed";
 }
 
+// Feed results newest first so the streak always describes the latest completed runs.
+internal sealed class Stability
+{
+    public int Passed { get; private set; }
+    public int Failed { get; private set; }
+    public int Total => Passed + Failed;
+    public int Changes { get; private set; }
+    public int Streak { get; private set; }
+    public string Latest { get; private set; } = "";
+    public int FailureStreak => Latest == "Failed" ? Streak : 0;
+    public decimal PassRate => Total == 0 ? 0 : 100m * Passed / Total;
+    public string RateText => Total == 0 ? "—" : $"{PassRate:0.#}%";
+    public string StreakText => Total == 0 ? "—" : $"{Streak:N0} {Latest.ToLowerInvariant()}";
+    private string previous = "";
+
+    public void Add(string outcome)
+    {
+        if (outcome is not ("Passed" or "Failed"))
+            return;
+        if (Total == 0)
+            Latest = outcome;
+        else if (outcome != previous)
+            Changes++;
+        if (Changes == 0)
+            Streak++;
+        previous = outcome;
+        if (outcome == "Passed")
+            Passed++;
+        else
+            Failed++;
+    }
+}
+
 internal sealed class TestHistory
 {
     public TestRunPoint[] Rows { get; }
     public TestRunPoint[] Trend { get; }
-    public int Passed { get; }
-    public int Failed { get; }
-    public int Changes { get; }
-    public int Streak { get; }
-    public string Latest { get; }
+    public Stability Stats { get; } = new();
     public int Ambiguous { get; }
     public int Unreadable { get; }
 
@@ -31,15 +60,9 @@ internal sealed class TestHistory
         Rows = rows;
         Ambiguous = ambiguous;
         Unreadable = unreadable;
-        var completed = rows.Where(row => row.Completed).ToArray();
-        Passed = completed.Count(row => row.Outcome == "Passed");
-        Failed = completed.Length - Passed;
-        Latest = completed.FirstOrDefault()?.Outcome ?? "";
-        Streak = completed.TakeWhile(row => row.Outcome == Latest).Count();
-        for (var i = 1; i < completed.Length; i++)
-            if (completed[i].Outcome != completed[i - 1].Outcome)
-                Changes++;
-        Trend = completed.Where(row => row.Seconds.HasValue).Reverse().ToArray();
+        foreach (var row in rows)
+            Stats.Add(row.Outcome);
+        Trend = rows.Where(row => row.Completed && row.Seconds.HasValue).Reverse().ToArray();
     }
 }
 
