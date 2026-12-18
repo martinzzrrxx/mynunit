@@ -5,25 +5,31 @@
     <Grid RowDefinitions="Auto,*,Auto">
         <Border Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}"
                 BorderThickness="0,0,0,1" Padding="10,6">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="8">
+            <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="8">
                 <TextBlock Text="History" Classes="muted" VerticalAlignment="Center" />
                 <ComboBox Grid.Column="1" x:Name="Range" Width="140" AutomationProperties.Name="History range" />
-                <TextBlock Grid.Column="3" Text="Sort by" Classes="muted" VerticalAlignment="Center" />
-                <ComboBox Grid.Column="4" x:Name="SortOrder" Width="204" AutomationProperties.Name="Sort flaky tests" />
             </Grid>
         </Border>
         <Border Grid.Row="1" Margin="8" Background="{DynamicResource PanelBackground}"
                 CornerRadius="{DynamicResource ControlCornerRadius}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="1">
             <Grid RowDefinitions="Auto,*">
-                <Border Background="{DynamicResource PanelHeaderBackground}" Padding="10,8,26,8">
+                <Border Background="{DynamicResource PanelHeaderBackground}" Padding="5,2,21,2">
                     <Grid ColumnDefinitions="*,58,72,72,86,82,122">
-                        <TextBlock Text="Test" />
-                        <TextBlock Grid.Column="1" Text="Runs" ToolTip.Tip="Passed and failed results only" />
-                        <TextBlock Grid.Column="2" Text="Passed" />
-                        <TextBlock Grid.Column="3" Text="Failed" />
-                        <TextBlock Grid.Column="4" Text="Pass rate" />
-                        <TextBlock Grid.Column="5" Text="Switches" ToolTip.Tip="Changes between passed and failed" />
-                        <TextBlock Grid.Column="6" Text="Current streak" ToolTip.Tip="Consecutive passes or failures ending with the latest result" />
+                        <Grid.Styles>
+                            <Style Selector="Button.flat">
+                                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                                <Setter Property="MinWidth" Value="0" />
+                                <Setter Property="Height" Value="26" />
+                            </Style>
+                        </Grid.Styles>
+                        <Button Classes="flat" x:Name="ByTest" Content="Test" />
+                        <Button Classes="flat" Grid.Column="1" x:Name="ByRuns" Content="Runs" ToolTip.Tip="Passed and failed results only" />
+                        <Button Classes="flat" Grid.Column="2" x:Name="ByPassed" Content="Passed" />
+                        <Button Classes="flat" Grid.Column="3" x:Name="ByFailed" Content="Failed" />
+                        <Button Classes="flat" Grid.Column="4" x:Name="ByRate" Content="Pass rate" />
+                        <Button Classes="flat" Grid.Column="5" x:Name="BySwitches" Content="Switches" ToolTip.Tip="Changes between passed and failed" />
+                        <Button Classes="flat" Grid.Column="6" x:Name="ByStreak" Content="Current streak" ToolTip.Tip="Consecutive passes or failures ending with the latest result" />
                     </Grid>
                 </Border>
                 <ListBox x:Name="Rows" Grid.Row="1" SelectionMode="Multiple" Background="Transparent"

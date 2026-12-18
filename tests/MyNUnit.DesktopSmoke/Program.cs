@@ -657,7 +657,7 @@ await session.Dispatch<int>(async () =>
         var recent = await model.AnalyzeFlakyTestsAsync(10, timeout.Token);
         Require(recent is { Scanned: 10, Ambiguous: 1, Tests.Length: 2 } &&
             recent.Tests.Single(t => t.FullName == names[0]).Stats is { Changes: 9, PassRate: 50 } &&
-            recent.Tests.Single(t => t.FullName == names[1]).Stats is { Changes: 1, FailureStreak: 3, Total: 9 },
+            recent.Tests.Single(t => t.FullName == names[1]).Stats is { Changes: 1, Latest: "Failed", Streak: 3, Total: 9 },
             "Flaky analysis included a duplicate, skipped, missing or out-of-range result.");
         model.Search = "FailsWithSourceLocation";
         host.FindControl<Button>("HistoryButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -699,17 +699,39 @@ await session.Dispatch<int>(async () =>
             await Task.Delay(10, timeout.Token);
         Require(((FlakyTest)rows.Items[0]!).FullName == names[0], "Expected most switches first.");
         rows.SelectedIndex = 0;
-        var sort = flaky.FindControl<ComboBox>("SortOrder")!;
-        sort.SelectedItem = "Longest failure streak";
+        void CheckHeader(string name, int first, string arrow)
+        {
+            var button = flaky.FindControl<Button>(name)!;
+            Tap(history, button, new Point(10, 10));
+            Require(((FlakyTest)rows.Items[0]!).FullName == names[first] &&
+                button.Content!.ToString()!.EndsWith(arrow, StringComparison.Ordinal) &&
+                ((FlakyTest)rows.SelectedItem!).FullName == names[0], $"Wrong order, arrow or selection for {name}.");
+        }
+        CheckHeader("BySwitches", 1, "↑");
+        CheckHeader("BySwitches", 0, "↓");
+        CheckHeader("ByTest", 0, "↑");
+        CheckHeader("ByTest", 1, "↓");
+        CheckHeader("ByRuns", 0, "↓");
+        CheckHeader("ByRuns", 1, "↑");
+        CheckHeader("ByPassed", 1, "↓");
+        CheckHeader("ByPassed", 0, "↑");
+        CheckHeader("ByFailed", 0, "↓");
+        CheckHeader("ByFailed", 1, "↑");
+        CheckHeader("ByRate", 0, "↑");
+        CheckHeader("ByRate", 1, "↓");
+        CheckHeader("ByStreak", 1, "↓");
+        CheckHeader("ByStreak", 0, "↑");
+        CheckHeader("ByStreak", 1, "↓");
         Require(((FlakyTest)rows.Items[0]!).FullName == names[1] && rows.SelectedIndex == 1,
             "Sorting lost the selected flaky test or ranked the wrong failure streak.");
         tabs.SelectedIndex = 0;
         history.UpdateLayout();
         tabs.SelectedIndex = 1;
         history.UpdateLayout();
-        Require(range.SelectedIndex == 0 && sort.SelectedIndex == 3 && rows.SelectedIndex == 1,
+        Require(range.SelectedIndex == 0 && Equals(flaky.FindControl<Button>("ByStreak")!.Content, "Current streak ↓") &&
+            Equals(flaky.FindControl<Button>("ByRate")!.Content, "Pass rate") && rows.SelectedIndex == 1,
             "Switching tabs reset flaky test filters, sorting or selection.");
-        sort.SelectedItem = "Lowest pass rate";
+        CheckHeader("ByRate", 0, "↑");
         history.UpdateLayout();
         var item = (ListBoxItem)rows.ContainerFromIndex(0)!;
         Tap(history, item, new Point(25, 12));

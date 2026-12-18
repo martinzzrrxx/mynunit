@@ -8,6 +8,9 @@ internal sealed partial class FlakyTestsView : UserControl
     private readonly Workspace workspace;
     private CancellationTokenSource? scan;
     private FlakyTest[] tests = [];
+    private Button? sortHeader;
+    private object? sortLabel;
+    private bool descending = true;
 
     private bool needsRefresh = true;
 
@@ -17,11 +20,15 @@ internal sealed partial class FlakyTestsView : UserControl
         InitializeComponent();
         Range.ItemsSource = new[] { "Last 10 runs", "Last 20 runs", "Last 50 runs", "All runs" };
         Range.SelectedIndex = 1;
-        SortOrder.ItemsSource = new[] { "Most switches", "Lowest pass rate", "Highest pass rate", "Longest failure streak", "Most failures", "Test name" };
-        SortOrder.SelectedIndex = 0;
+        SetSortHeader(BySwitches);
+        foreach (var header in new[] { ByTest, ByRuns, ByPassed, ByFailed, ByRate, BySwitches, ByStreak })
+            header.Click += (_, _) =>
+            {
+                SetSortHeader(header);
+                Sort();
+            };
         owner.Closed += (_, _) => scan?.Cancel();
         Range.SelectionChanged += async (_, _) => await LoadAsync();
-        SortOrder.SelectionChanged += (_, _) => Sort();
         Rows.SelectionChanged += (_, _) => UpdateSelection();
         Rows.DoubleTapped += async (_, e) =>
         {
@@ -106,17 +113,31 @@ internal sealed partial class FlakyTestsView : UserControl
         }
     }
 
+    private void SetSortHeader(Button header)
+    {
+        if (sortHeader != null)
+            sortHeader.Content = sortLabel;
+        descending = header == sortHeader ? !descending : header != ByTest && header != ByRate;
+        sortHeader = header;
+        sortLabel = header.Content;
+        header.Content = $"{sortLabel} {(descending ? "↓" : "↑")}";
+    }
+
     private void Sort()
     {
         var selected = Rows.SelectedItems!.Cast<FlakyTest>().ToArray();
-        var ordered = SortOrder.SelectedIndex switch
+        IOrderedEnumerable<FlakyTest> Order<T>(Func<FlakyTest, T> key, IComparer<T>? comparer = null) =>
+            descending ? tests.OrderByDescending(key, comparer) : tests.OrderBy(key, comparer);
+
+        var ordered = sortHeader?.Name switch
         {
-            1 => tests.OrderBy(row => row.Stats.PassRate),
-            2 => tests.OrderByDescending(row => row.Stats.PassRate),
-            3 => tests.OrderByDescending(row => row.Stats.FailureStreak),
-            4 => tests.OrderByDescending(row => row.Stats.Failed),
-            5 => tests.OrderBy(row => row.FullName, StringComparer.Ordinal),
-            _ => tests.OrderByDescending(row => row.Stats.Changes)
+            nameof(ByTest) => Order(row => row.FullName, StringComparer.Ordinal),
+            nameof(ByRuns) => Order(row => row.Stats.Total),
+            nameof(ByPassed) => Order(row => row.Stats.Passed),
+            nameof(ByFailed) => Order(row => row.Stats.Failed),
+            nameof(ByRate) => Order(row => row.Stats.PassRate),
+            nameof(ByStreak) => Order(row => row.Stats.Streak),
+            _ => Order(row => row.Stats.Changes)
         };
         Rows.ItemsSource = ordered.ThenBy(row => row.FullName, StringComparer.Ordinal).ToArray();
         Rows.SelectedItems = selected.ToList();

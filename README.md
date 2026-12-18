@@ -105,7 +105,7 @@ Archives include potentially sensitive logs. On Windows, MyNUnit stores them und
 
 In **History**, select the **Flaky Tests** tab to find tests in the current assembly that both passed and failed across the last 20 saved runs. Choose the last 10, 20, 50 or all runs. The range counts assembly runs, including partial runs. Only passed and failed results with a unique, case-sensitive full name count toward each test's statistics. Skipped, missing and interrupted results do not break a streak. A change across builds can also cause a test to appear here, so check the history before concluding that it is unreliable.
 
-The list starts with the most switches. You can also sort by pass rate, longest current failure streak, failure count or name. Double-click a row to inspect the test's full saved history. Use Ctrl or Shift to select multiple rows, or choose **Select all**. **Rerun selected** closes the History window and runs those tests once, independently of the explorer filters and checkboxes. The new result is saved as a separate run.
+The list starts with the most switches. Click any column header to sort, then click it again to reverse the order. The arrow marks the current direction. **Current streak** sorts by the number of consecutive passes or failures. Double-click a row to inspect the test's full saved history. Use Ctrl or Shift to select multiple rows, or choose **Select all**. **Rerun selected** closes the History window and runs those tests once, independently of the explorer filters and checkboxes. The new result is saved as a separate run.
 
 ## Run from the command line
 

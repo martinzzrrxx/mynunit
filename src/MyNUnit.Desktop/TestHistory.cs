@@ -22,7 +22,6 @@ internal sealed class Stability
     public int Changes { get; private set; }
     public int Streak { get; private set; }
     public string Latest { get; private set; } = "";
-    public int FailureStreak => Latest == "Failed" ? Streak : 0;
     public decimal PassRate => Total == 0 ? 0 : 100m * Passed / Total;
     public string RateText => Total == 0 ? "—" : $"{PassRate:0.#}%";
     public string StreakText => Total == 0 ? "—" : $"{Streak:N0} {Latest.ToLowerInvariant()}";
