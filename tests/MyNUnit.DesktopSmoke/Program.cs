@@ -34,9 +34,10 @@ await session.Dispatch<int>(async () =>
 {
     var settingsDirectory = Directory.CreateTempSubdirectory("mynunit-smoke-settings-");
     var settingsPath = Path.Combine(settingsDirectory.FullName, "settings.json");
-    File.WriteAllText(settingsPath, """{"RecentAssemblies":[],"Presets":[],"BuildRoot":"","LocalRoot":""}""");
+    File.WriteAllText(settingsPath, """{"RecentAssemblies":[],"Presets":[],"BuildRoot":"","LocalRoot":"","Slowdown":null}""");
     var settingsStore = new SettingsStore(settingsPath);
     var workspace = new Workspace(settingsStore);
+    Require(workspace.Slowdown == new SlowdownThreshold(), "Invalid saved thresholds did not fall back to defaults.");
     var window = new MainWindow(workspace, null);
     window.Show();
     try
@@ -276,8 +277,59 @@ await session.Dispatch<int>(async () =>
                 "A duplicate or unreadable run affected individual results.");
             Require((await model.TestHistoryAsync(failed.Case.FullName.ToUpperInvariant(), timeout.Token)).Rows.Length == 0,
                 "Test history matched the wrong name.");
+            File.Delete(duplicate);
+            using (var zip = ZipFile.Open(duplicate, ZipArchiveMode.Create))
+            {
+                using var writer = new StreamWriter(zip.CreateEntry("summary.json").Open());
+                writer.Write("""{"Cases":[null]}""");
+            }
+            File.SetLastWriteTimeUtc(broken, runs[0].Run.Saved.AddMinutes(2));
+            File.SetLastWriteTimeUtc(duplicate, runs[0].Run.Saved.AddMinutes(1));
+            Require(model.ListRuns().Count(row => row.Stats == null) == 2,
+                "Malformed summaries should stay removable without hiding readable runs.");
+            var recovery = new RunHistory(store.HistoryDirectory);
+            using (var fallback = recovery.Load(copy, runs[0].Stats!.Version, [failed.Case], timeout.Token))
+                Require(fallback?.Entry == runs[0].Run && fallback.SkippedArchives == 2, "A damaged newer archive prevented recovery.");
             File.Delete(broken);
             File.Delete(duplicate);
+            using (var zip = ZipFile.Open(duplicate, ZipArchiveMode.Create))
+            {
+                var test = new { FullName = failed.Case.FullName, Outcome = "Passed", Seconds = decimal.MaxValue };
+                using (var writer = new StreamWriter(zip.CreateEntry("totals.json").Open()))
+                    writer.Write("bad cache");
+                using (var writer = new StreamWriter(zip.CreateEntry("results.xml").Open()))
+                    writer.Write("<test-run/>");
+                using (var output = new BinaryWriter(zip.CreateEntry("output.bin").Open()))
+                {
+                    output.Write(0);
+                    output.Write(0);
+                }
+                using var stream = zip.CreateEntry("summary.json").Open();
+                var similar = new { FullName = test.FullName + "Extra", Outcome = "Passed", Seconds = 1m };
+                System.Text.Json.JsonSerializer.Serialize(stream, new { Cases = new[] { similar, test } });
+            }
+            Require(await model.TestHistoryAsync(failed.Case.FullName, timeout.Token) is { Trend.Length: 2, Rows.Length: 3 },
+                "Invalid timing should not discard a valid outcome or distort the chart.");
+            var temporary = model.ListRuns().Single(row => row.Run.File == duplicate);
+            Require(temporary.Stats?.Passed == 2, "Bad cached totals hid a readable summary.");
+            var focused = new SavedRunWindow(temporary, failed.Case.FullName);
+            focused.Show(host);
+            try
+            {
+                while (focused.FindControl<TextBlock>("Header")!.Text == "Loading saved results…")
+                    await Task.Delay(10, timeout.Token);
+                Dispatcher.UIThread.RunJobs();
+                Require(focused.FindControl<ListBox>("Tests")!.SelectedItem is RunTile exact &&
+                    exact.FullName == failed.Case.FullName, "A partial name match replaced the requested saved test.");
+            }
+            finally { focused.Close(); }
+            var temporaryEntry = temporary.Run;
+            using (var reader = RunHistory.OpenArchive(temporaryEntry))
+            {
+                recovery.Delete(copy, [temporaryEntry]);
+                Require(reader.GetEntry("summary.json") != null, "Cleanup interrupted an active archive reader.");
+            }
+            Require(!File.Exists(duplicate), "An active reader prevented history cleanup.");
             var mixed = new TestHistory([
                 new(runs[0], "Passed", 0), new(runs[0], "Skipped", null), new(runs[0], "Passed", null),
                 new(runs[0], "Failed", 1), new(runs[0], "Interrupted", null), new(runs[0], "Passed", 2)], 0, 0);
@@ -360,6 +412,12 @@ await session.Dispatch<int>(async () =>
                 var doubleClicked = historyDialog.OwnedWindows.OfType<SavedRunWindow>().Single();
                 Require(doubleClicked.Title!.Contains(runs[1].Run.ToString()), "Double-click opened the wrong saved run.");
                 doubleClicked.Close();
+                ChooseRunAction(0, "Set baseline");
+                while (!savedRuns.IsEnabled)
+                    await Task.Delay(20, timeout.Token);
+                Require(historyDialog.FindControl<ComboBox>("Baseline")!.SelectedIndex == 0 &&
+                    historyDialog.FindControl<ComboBox>("Comparison")!.SelectedIndex == 1,
+                    "Pinning the newest run reversed the reference and comparison.");
                 ChooseRunAction(1, "Set baseline");
                 while (!savedRuns.IsEnabled)
                     await Task.Delay(20, timeout.Token);
@@ -1189,6 +1247,10 @@ await session.Dispatch<int>(async () =>
         Require(setup.Outcome == "Failed" && workspace.SelectedDetail.Contains("Fixture setup failed.", StringComparison.Ordinal)
             && workspace.Source.Lines.Any(line => line.IsTarget && line.Text.Contains("Fixture setup failed.", StringComparison.Ordinal)),
             "The failed fixture's cause or source line was lost.");
+        var savedSetup = RunHistory.ReadResults(workspace.ListRuns()[0].Run, includeDetails: true).Single();
+        Require(savedSetup.Message.Contains("Fixture setup failed.", StringComparison.Ordinal) &&
+            savedSetup.Stack.Contains("RunnerSamples.cs", StringComparison.Ordinal),
+            "History comparison lost the parent fixture's failure or stack trace.");
 
         string? oldLog = null;
         if (!expectCode)

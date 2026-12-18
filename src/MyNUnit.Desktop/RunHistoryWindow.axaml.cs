@@ -8,7 +8,8 @@ namespace MyNUnit.Desktop;
 internal sealed partial class RunHistoryWindow : Window
 {
     private RunDifference[] differences = [];
-    private int request;
+    private readonly CancellationTokenSource lifetime = new();
+    private CancellationTokenSource? comparisonRead;
     private bool changing;
 
     private readonly Workspace workspace;
@@ -19,6 +20,11 @@ internal sealed partial class RunHistoryWindow : Window
         this.workspace = workspace;
         InitializeComponent();
         Title = $"History · {workspace.LoadedAssemblyName}";
+        Closed += (_, _) =>
+        {
+            lifetime.Cancel();
+            lifetime.Dispose();
+        };
         HistoryTabs.SelectionChanged += async (_, e) =>
         {
             if (e.Source != HistoryTabs || HistoryTabs.SelectedItem is not TabItem tab ||
@@ -195,13 +201,18 @@ internal sealed partial class RunHistoryWindow : Window
 
     private async Task LoadAsync()
     {
+        if (lifetime.IsCancellationRequested)
+            return;
+        var token = lifetime.Token;
         Summary.Text = "Loading history…";
         try
         {
             var selected = (Runs.SelectedItem as HistoryRow)?.Run;
             var left = (Baseline.SelectedItem as HistoryRow)?.Run;
             var right = (Comparison.SelectedItem as HistoryRow)?.Run;
-            list = await Task.Run(workspace.ListRuns);
+            list = await Task.Run(() => workspace.ListRuns(token), token);
+            if (token.IsCancellationRequested)
+                return;
             Usage.Text = $"{list.Length:N0} runs · {RunHistory.FormatBytes(list.Sum(row => row.Bytes))}";
             CountLabel.Text = $"{Usage.Text} · local time";
             NoRuns.IsVisible = list.Length == 0;
@@ -209,6 +220,7 @@ internal sealed partial class RunHistoryWindow : Window
             await ShowListAsync(index < 0 && list.Length > 0 ? 0 : index, left, right);
             StorageButton.IsEnabled = true;
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
         {
             Summary.Text = $"Could not list saved runs. {ex.Message}";
@@ -217,7 +229,7 @@ internal sealed partial class RunHistoryWindow : Window
 
     private async Task ShowListAsync(int index, RunHistory.Entry? left = null, RunHistory.Entry? right = null)
     {
-        ++request;
+        comparisonRead?.Cancel();
         differences = [];
         ApplyFilter();
         Empty.IsVisible = Highlights.IsVisible = false;
@@ -250,7 +262,7 @@ internal sealed partial class RunHistoryWindow : Window
             return;
         }
         var reference = Array.IndexOf(runs, pinned);
-        await SelectPairAsync(reference > 0 ? reference : 1, 0);
+        await SelectPairAsync(reference >= 0 ? reference : 1, reference == 0 ? 1 : 0);
     }
 
     private async Task ToggleBaselineAsync(HistoryRow row)
@@ -282,9 +294,9 @@ internal sealed partial class RunHistoryWindow : Window
 
     private async Task RefreshAsync()
     {
-        if (changing || Comparison.SelectedItem is not HistoryRow right || Baseline.SelectedItem is not HistoryRow left)
+        if (changing || lifetime.IsCancellationRequested || Comparison.SelectedItem is not HistoryRow right || Baseline.SelectedItem is not HistoryRow left)
             return;
-        var current = ++request;
+        comparisonRead?.Cancel();
         Highlights.IsVisible = false;
         differences = [];
         ApplyFilter();
@@ -296,15 +308,19 @@ internal sealed partial class RunHistoryWindow : Window
             return;
         }
         Summary.Text = "Reading saved results…";
+        using var read = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        comparisonRead = read;
+        var token = read.Token;
         try
         {
             var (rows, before, after) = await Task.Run(() =>
             {
-                var a = RunHistory.ReadResults(left.Run, includeDetails: true);
-                var b = RunHistory.ReadResults(right.Run, includeDetails: true);
+                var a = RunHistory.ReadResults(left.Run, includeDetails: true, token);
+                var b = RunHistory.ReadResults(right.Run, includeDetails: true, token);
+                token.ThrowIfCancellationRequested();
                 return (RunDifference.Compare(a, b), Describe(a), Describe(b));
-            });
-            if (current != request)
+            }, token);
+            if (token.IsCancellationRequested)
                 return;
             differences = rows;
             BeforeSummary.Text = before;
@@ -314,8 +330,13 @@ internal sealed partial class RunHistoryWindow : Window
         }
         catch (Exception ex)
         {
-            if (current == request)
+            if (!token.IsCancellationRequested)
                 Summary.Text = $"Could not read the selected runs. {ex.Message}";
+        }
+        finally
+        {
+            if (comparisonRead == read)
+                comparisonRead = null;
         }
     }
 

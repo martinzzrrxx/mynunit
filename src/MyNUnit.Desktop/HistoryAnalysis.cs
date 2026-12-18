@@ -1,5 +1,4 @@
 using System.IO.Compression;
-using System.Text.Json;
 using System.Xml;
 
 namespace MyNUnit.Desktop;
@@ -54,10 +53,8 @@ internal sealed partial class RunHistory
             matches.Clear();
             try
             {
-                using var zip = ZipFile.OpenRead(run.File);
+                using var zip = OpenArchive(run);
                 var summary = ReadSummary(zip);
-                if (summary.Cases == null || summary.Cases.Any(c => c?.FullName == null))
-                    throw new InvalidDataException("Invalid test list.");
 
                 // Resolve duplicates before counting any outcome, even if one occurrence was skipped.
                 foreach (var test in summary.Cases)
@@ -70,7 +67,7 @@ internal sealed partial class RunHistory
                     matches.Values.Any(c => c is { Outcome: "Passed", Ignored: false, Seconds: null }))
                     ReadLegacyTimings(zip, matches, token);
             }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or XmlException)
+            catch (Exception ex) when (ArchiveReadError(ex))
             {
                 unreadable++;
                 continue;
@@ -87,11 +84,11 @@ internal sealed partial class RunHistory
                     continue;
                 if (kind == AnalysisKind.Performance)
                 {
-                    if (test.Outcome == "Passed" && test.Seconds is >= 0 && test.Seconds <= (decimal)TimeSpan.MaxValue.TotalSeconds)
+                    if (test.Outcome == "Passed" && test.Seconds is { } seconds)
                     {
                         if (!durations.TryGetValue(name, out var samples))
                             durations[name] = samples = [];
-                        samples.Add(test.Seconds.Value);
+                        samples.Add(seconds);
                     }
                     continue;
                 }

@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Globalization;
-using System.Text.Json;
 using System.Xml;
 
 namespace MyNUnit.Desktop;
@@ -78,10 +77,8 @@ internal sealed partial class RunHistory
             token.ThrowIfCancellationRequested();
             try
             {
-                using var zip = ZipFile.OpenRead(run.File);
+                using var zip = OpenArchive(run);
                 var summary = ReadSummary(zip);
-                if (summary.Cases == null || summary.Cases.Any(c => c == null))
-                    throw new InvalidDataException("Invalid test list.");
                 var matches = summary.Cases.Where(c => c.FullName == fullName).Take(2).ToArray();
                 if (matches.Length == 0)
                     continue;
@@ -102,7 +99,7 @@ internal sealed partial class RunHistory
                         DateTimeStyles.None, out var time) ? time : run.Saved.ToLocalTime();
                 rows.Add(new TestRunPoint(archive, outcome, seconds) { RunTime = started });
             }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or XmlException)
+            catch (Exception ex) when (ArchiveReadError(ex))
             {
                 unreadable++;
             }

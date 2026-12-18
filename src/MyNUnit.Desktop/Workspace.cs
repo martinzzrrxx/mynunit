@@ -545,7 +545,12 @@ internal sealed partial class Workspace : Bindable
         }
         Status = $"Discovered {catalog.Length:N0} test cases.";
         if (restored != null)
-            Status += $" Last run: {Progress.Completed:N0} completed · {Progress.Failed:N0} failed";
+        {
+            Status += restored.SkippedArchives > 0
+                ? $" Skipped {restored.SkippedArchives} unreadable archive(s). Restored {restored.Entry}:"
+                : " Last run:";
+            Status += $" {Progress.Completed:N0} completed · {Progress.Failed:N0} failed";
+        }
         if (restoreError != null)
             Status += $" Could not restore last run: {restoreError}";
         if (replaceRun)

@@ -25,7 +25,7 @@ internal sealed partial class Workspace
     public bool HasComparison => Comparison != null;
     public string? ComparisonFilter { get; private set; }
     public bool HasComparisonFilter => comparisonNames != null;
-    public HistoryRow[] ListRuns() => loadedAssembly is { } path ? history.ReadList(path) : [];
+    public HistoryRow[] ListRuns(CancellationToken token = default) => loadedAssembly is { } path ? history.ReadList(path, token) : [];
 
     private string HistoryPath => loadedAssembly is { } path && !IsBusy ? path :
         throw new InvalidOperationException("History is unavailable while tests are running.");

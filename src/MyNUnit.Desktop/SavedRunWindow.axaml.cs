@@ -5,7 +5,7 @@ namespace MyNUnit.Desktop;
 internal sealed partial class SavedRunWindow : Window
 {
     private RunHistory.Snapshot? snapshot;
-    private bool closed;
+    private readonly CancellationTokenSource stop = new();
 
     public SavedRunWindow(HistoryRow row, string? focusTest = null)
     {
@@ -16,15 +16,17 @@ internal sealed partial class SavedRunWindow : Window
         Scope.IsVisible = !string.IsNullOrEmpty(Scope.Text);
         Closed += (_, _) =>
         {
-            closed = true;
+            stop.Cancel();
+            stop.Dispose();
             snapshot?.Dispose();
         };
         Opened += async (_, _) =>
         {
+            var token = stop.Token;
             try
             {
-                snapshot = await Task.Run(() => RunHistory.Open(row.Run));
-                if (closed || snapshot == null)
+                snapshot = await Task.Run(() => RunHistory.Open(row.Run, token: token), token);
+                if (token.IsCancellationRequested || snapshot == null)
                 {
                     snapshot?.Dispose();
                     return;
@@ -38,12 +40,8 @@ internal sealed partial class SavedRunWindow : Window
                 Search.TextChanged += (_, _) => Filter();
                 Tests.SelectionChanged += (_, _) => SelectTest();
                 Filter();
-                if (focusTest != null && snapshot.Tiles.FirstOrDefault(t => t.FullName == focusTest) is { } match)
-                {
-                    Tests.SelectedItem = match;
-                    Tests.ScrollIntoView(match);
-                }
             }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex) { Header.Text = $"Could not open saved results. {ex.Message}"; }
         };
     }
@@ -54,7 +52,10 @@ internal sealed partial class SavedRunWindow : Window
         var matches = snapshot!.Tiles.Where(t => (Outcome.SelectedIndex == 0 || t.Outcome == Outcome.SelectedItem as string) &&
             t.FullName.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
         Tests.ItemsSource = matches;
-        Tests.SelectedIndex = matches.Length > 0 ? 0 : -1;
+        var exact = Array.FindIndex(matches, t => t.FullName == query);
+        Tests.SelectedIndex = matches.Length == 0 ? -1 : Math.Max(0, exact);
+        if (exact > 0)
+            Tests.ScrollIntoView(exact);
         SelectTest();
     }
 

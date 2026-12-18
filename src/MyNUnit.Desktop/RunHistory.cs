@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace MyNUnit.Desktop;
@@ -31,6 +32,8 @@ internal sealed partial class RunHistory(string directory)
         Dictionary<string, LogRows> Output, Dictionary<string, RunnerErrorCode> Codes,
         RunTile[] Tiles, Dictionary<string, XElement> Results, TimeSpan Elapsed, bool PreviousBuild, Entry Entry) : IDisposable
     {
+        public int SkippedArchives { get; init; }
+
         public void Dispose()
         {
             Storage.Dispose();
@@ -53,33 +56,69 @@ internal sealed partial class RunHistory(string directory)
         new(cases.Length, cases.Count(c => c.Outcome == "Passed"), cases.Count(c => c.Outcome == "Failed"),
             cases.Count(c => c.Outcome is "Skipped" or "Ignored"), elapsed, version);
 
-    public HistoryRow[] ReadList(string path)
+    // Archives are immutable. A reader must not block retention or deletion on Windows.
+    internal static ZipArchive OpenArchive(Entry entry)
+    {
+        var stream = File.Open(entry.File, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        try { return new ZipArchive(stream, ZipArchiveMode.Read); }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+    }
+
+    private static bool ArchiveReadError(Exception ex) =>
+        ex is IOException or InvalidDataException or JsonException or XmlException or UnauthorizedAccessException;
+
+    public HistoryRow[] ReadList(string path, CancellationToken token = default)
     {
         var runs = ListRuns(path);
         var pinned = Baseline(path, runs);
-        return runs.Select(run =>
+        var rows = new List<HistoryRow>(runs.Length);
+        foreach (var run in runs)
         {
+            token.ThrowIfCancellationRequested();
             Totals? stats = null;
             try
             {
-                using var zip = ZipFile.OpenRead(run.File);
+                using var zip = OpenArchive(run);
+                if (zip.GetEntry("summary.json") == null)
+                    throw new InvalidDataException("Missing run summary.");
                 if (zip.GetEntry("totals.json") is { } totals)
                 {
-                    using var stream = totals.Open();
-                    stats = JsonSerializer.Deserialize<Totals>(stream);
+                    try
+                    {
+                        using var stream = totals.Open();
+                        stats = JsonSerializer.Deserialize<Totals>(stream);
+                    }
+                    catch (Exception ex) when (ArchiveReadError(ex))
+                    {
+                        // Totals are cached. A readable summary is sufficient to rebuild them.
+                    }
                 }
-                else
+                if (stats == null)
                 {
                     var summary = ReadSummary(zip);
                     stats = Count(summary.Cases, summary.Elapsed, summary.Version);
                 }
             }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+            catch (Exception ex) when (ArchiveReadError(ex))
             {
                 // Keep damaged archives visible so they can be removed.
             }
-            return DescribeRun(path, new HistoryRow(run, stats, run == pinned));
-        }).ToArray();
+            var row = new HistoryRow(run, stats, run == pinned);
+            try { rows.Add(DescribeRun(path, row)); }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // Another instance removed this archive after enumeration.
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                rows.Add(row);
+            }
+        }
+        return rows.ToArray();
     }
 
     public Entry? Baseline(string path, Entry[] runs)
@@ -124,31 +163,49 @@ internal sealed partial class RunHistory(string directory)
     private static Summary ReadSummary(ZipArchive zip)
     {
         using var stream = zip.GetEntry("summary.json")?.Open() ?? throw new InvalidDataException("Missing run summary.");
-        return JsonSerializer.Deserialize<Summary>(stream) ?? throw new InvalidDataException("Empty run summary.");
+        var summary = JsonSerializer.Deserialize<Summary>(stream) ?? throw new InvalidDataException("Empty run summary.");
+        if (summary.Cases == null)
+            throw new InvalidDataException("Missing test list.");
+        for (var i = 0; i < summary.Cases.Length; i++)
+        {
+            var test = summary.Cases[i];
+            if (test?.FullName == null || test.Outcome == null)
+                throw new InvalidDataException("Invalid test result.");
+            if (test.Duration == null || test.Name == null)
+                summary.Cases[i] = test = test with { Duration = test.Duration ?? "", Name = test.Name ?? test.FullName };
+            if (test.Seconds is { } seconds && (seconds < 0 || seconds > (decimal)TimeSpan.MaxValue.TotalSeconds))
+                summary.Cases[i] = test with { Seconds = null };
+        }
+        return summary.Codes == null ? summary with { Codes = new(StringComparer.Ordinal) } : summary;
     }
 
-    public static RunResult[] ReadResults(Entry entry, bool includeDetails = false)
+    public static RunResult[] ReadResults(Entry entry, bool includeDetails = false, CancellationToken token = default)
     {
-        using var zip = ZipFile.OpenRead(entry.File);
+        token.ThrowIfCancellationRequested();
+        using var zip = OpenArchive(entry);
         var summary = ReadSummary(zip);
         var byId = new Dictionary<string, XElement>(StringComparer.Ordinal);
         var byName = new Dictionary<string, XElement>(StringComparer.Ordinal);
         if (includeDetails)
         {
             using var stream = zip.GetEntry("results.xml")?.Open() ?? throw new InvalidDataException("Missing results.xml.");
+            // Preserve parent suites for fixture setup messages and stack traces.
+            token.ThrowIfCancellationRequested();
             foreach (var test in XDocument.Load(stream).Descendants("test-case"))
             {
+                token.ThrowIfCancellationRequested();
                 if ((string?)test.Attribute("id") is { } id) byId[id] = test;
                 if ((string?)test.Attribute("fullname") is { } name) byName[name] = test;
             }
         }
         return summary.Cases.Select(c =>
         {
+            token.ThrowIfCancellationRequested();
             var test = c.Id == null ? byName.GetValueOrDefault(c.FullName) : byId.GetValueOrDefault(c.Id);
             var ignored = c.Ignored || (string?)test?.Attribute("label") == "Ignored";
             var failed = c.Outcome == "Failed" && test != null;
             return new RunResult(c.FullName, ignored ? "Ignored" : c.Outcome, c.Duration,
-                test == null ? null : Workspace.DurationSeconds(test),
+                test == null ? c.Seconds : Workspace.DurationSeconds(test) ?? c.Seconds,
                 failed ? Workspace.ResultMessage(test!, summary.Codes).ReplaceLineEndings("\n") : "",
                 failed ? Workspace.FailureStack(test!)?.TrimEnd().ReplaceLineEndings("\n") ?? "" : "");
         }).ToArray();
@@ -211,14 +268,36 @@ internal sealed partial class RunHistory(string directory)
 
     public Snapshot? Load(string path, string? version, TestCase[] catalog, CancellationToken token)
     {
-        if (version is null || ListRuns(path).FirstOrDefault() is not { } latest)
+        if (version is null)
             return null;
-        return Open(latest, version, catalog, token);
+        var skipped = 0;
+        Exception? firstError = null;
+        foreach (var entry in ListRuns(path))
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                var snapshot = Open(entry, version, catalog, token);
+                // A readable run with no matching cases must not resurrect older results.
+                if (snapshot == null)
+                    break;
+                return snapshot with { SkippedArchives = skipped };
+            }
+            catch (Exception ex) when (ArchiveReadError(ex) || ex is FormatException)
+            {
+                firstError ??= ex;
+                skipped++;
+            }
+        }
+        if (firstError != null)
+            throw new InvalidDataException($"Skipped {skipped} unreadable archive(s). {firstError.Message}", firstError);
+        return null;
     }
 
     public static Snapshot? Open(Entry latest, string? version = null, TestCase[]? catalog = null, CancellationToken token = default)
     {
-        using var zip = ZipFile.OpenRead(latest.File);
+        token.ThrowIfCancellationRequested();
+        using var zip = OpenArchive(latest);
         Stream Open(string name) => zip.GetEntry(name)?.Open() ?? throw new InvalidDataException(name);
         var summary = ReadSummary(zip);
         var previousBuild = version != null && summary.Version != version;
@@ -243,6 +322,7 @@ internal sealed partial class RunHistory(string directory)
         var byId = new Dictionary<string, XElement>(StringComparer.Ordinal);
         foreach (var test in report.Descendants("test-case"))
         {
+            token.ThrowIfCancellationRequested();
             if (matches != null && !matches.Contains((string?)test.Attribute("fullname") ?? ""))
                 continue;
             if ((string?)test.Attribute("fullname") is { } name)
@@ -264,10 +344,15 @@ internal sealed partial class RunHistory(string directory)
         try
         {
             using var reader = new BinaryReader(Open("output.bin"));
+            int ReadCount()
+            {
+                var count = reader.ReadInt32();
+                return count >= 0 ? count : throw new InvalidDataException("Invalid output count.");
+            }
             LogRows ReadRows()
             {
                 var rows = new LogRows(storage);
-                var count = reader.ReadInt32();
+                var count = ReadCount();
                 for (var i = 0; i < count; i++)
                 {
                     token.ThrowIfCancellationRequested();
@@ -278,9 +363,14 @@ internal sealed partial class RunHistory(string directory)
             }
             var log = ReadRows();
             var output = new Dictionary<string, LogRows>(StringComparer.Ordinal);
-            var testCount = reader.ReadInt32();
+            var testCount = ReadCount();
             for (var i = 0; i < testCount; i++)
-                output.Add(reader.ReadString(), ReadRows());
+            {
+                token.ThrowIfCancellationRequested();
+                if (!output.TryAdd(reader.ReadString(), ReadRows()))
+                    throw new InvalidDataException("Duplicate output key.");
+            }
+            token.ThrowIfCancellationRequested();
             using var export = zip.GetEntry("export.log")?.Open();
             var artifacts = new RunArtifacts(summary.FileStem, report.Root?.Name == "partial" ? null : report, export);
             return new Snapshot(artifacts, storage, log, output, summary.Codes, tiles, results, summary.Elapsed, previousBuild, latest);

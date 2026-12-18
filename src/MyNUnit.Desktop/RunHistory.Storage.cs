@@ -57,7 +57,7 @@ internal sealed partial class RunHistory
             var note = JsonSerializer.Deserialize<Annotation>(File.ReadAllText(file.FullName));
             return row with { Name = note?.Name ?? "", Notes = note?.Notes ?? "", Bytes = bytes + file.Length };
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             return row with { Bytes = bytes + file.Length, Notes = "Unreadable notes" };
         }

@@ -67,6 +67,8 @@ MyNUnit reopens the last assembly at startup. Use **Recent** to switch assemblie
 
 Reopening the same build restores its last run, including progress, durations, failures, output, and available exports. Assemblies with the same file name in different folders have separate histories.
 
+If a newer archive cannot be read, MyNUnit tries the next readable run and shows the restored time in the status bar. Damaged archives remain in History for review or deletion. A readable run with no matching tests stops the search.
+
 After a rebuild, a banner identifies results from the previous build. Choose **Dismiss** to hide the banner without clearing the results. It appears again the next time MyNUnit restores results from a previous build.
 
 MyNUnit restores only tests whose full names are unique in both the saved run and the current assembly. New or renamed tests appear as unrun. Removed tests are excluded from progress and **Rerun failed**. The run log, elapsed time, and exports still describe the original run. Starting a new run clears the banner and replaces the displayed results.
