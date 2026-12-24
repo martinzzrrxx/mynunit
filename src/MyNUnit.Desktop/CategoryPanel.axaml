@@ -75,82 +75,87 @@
         </Style>
     </UserControl.Styles>
     <Border Classes="island" Padding="5,4" IsEnabled="{Binding !IsDiscovering}">
-        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" RowSpacing="2">
-            <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <TextBlock Classes="section" Text="Categories" />
-                    <Border Background="{DynamicResource SubtleSurface}" CornerRadius="2" Padding="5,0">
-                        <TextBlock Classes="muted" Text="{Binding Categories.Count}" VerticalAlignment="Center" />
-                    </Border>
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <Button x:Name="RuleButton" Content="Rule…" Classes="flat link" Classes.active="{Binding HasAdvancedRule}"
-                            ToolTip.Tip="View or edit the advanced category rule">
-                        <Button.Flyout>
-                            <Flyout Placement="Top">
-                                <StackPanel Width="310" Spacing="6">
-                                    <TextBlock Classes="section" Text="Advanced rule" />
-                                    <TextBox Text="{Binding AdvancedRule, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding !CanEdit}" AcceptsReturn="True"
-                                             TextWrapping="Wrap" MinHeight="56" PlaceholderText="cat == Smoke &amp;&amp; cat != Slow" />
-                                    <TextBlock Classes="muted" Text="An advanced rule overrides the category choices." TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Flyout>
-                        </Button.Flyout>
-                    </Button>
-                    <Button Content="Presets ▾" Classes="flat" IsEnabled="{Binding CanEdit}">
-                        <Button.Flyout>
-                            <Flyout Placement="Top">
-                                <StackPanel Width="240" Spacing="6" IsEnabled="{Binding CanEdit}">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                                        <ComboBox x:Name="PresetPicker" ItemsSource="{Binding Presets}"
-                                                  SelectedItem="{Binding SelectedPreset, Mode=TwoWay}"
-                                                  PlaceholderText="Choose a preset" HorizontalAlignment="Stretch">
-                                            <ComboBox.ItemTemplate>
-                                                <DataTemplate x:DataType="local:CategoryPreset">
-                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-                                                </DataTemplate>
-                                            </ComboBox.ItemTemplate>
-                                        </ComboBox>
-                                        <Button Grid.Column="1" Classes="subtle" Content="Load" Click="ApplyPreset" IsEnabled="{Binding CanApplyPreset}" />
-                                    </Grid>
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                                        <TextBox Text="{Binding PresetName, Mode=TwoWay}" PlaceholderText="Preset name" />
-                                        <Button Grid.Column="1" Classes="subtle" Content="Save" Click="SavePreset" />
-                                    </Grid>
-                                </StackPanel>
-                            </Flyout>
-                        </Button.Flyout>
-                    </Button>
-                    <Button Classes="flat" Content="•••" ToolTip.Tip="Category options">
-                        <Button.Flyout>
-                            <MenuFlyout>
-                                <MenuItem Header="Search categories" InputGesture="Ctrl+Shift+F" Click="SearchCategories" />
-                                <MenuItem Header="Clear included" Click="ClearIncluded" IsEnabled="{Binding CanEdit}" />
-                                <MenuItem Header="Clear excluded" Click="ClearExcluded" IsEnabled="{Binding CanEdit}" />
-                            </MenuFlyout>
-                        </Button.Flyout>
-                    </Button>
-                </StackPanel>
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="2">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                <Viewbox MaxWidth="104" StretchDirection="DownOnly" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Classes="section" Text="Categories" />
+                        <Border Background="{DynamicResource SubtleSurface}" CornerRadius="2" Padding="5,0">
+                            <TextBlock Classes="muted" Text="{Binding Categories.Count}" VerticalAlignment="Center" />
+                        </Border>
+                    </StackPanel>
+                </Viewbox>
+                <TextBox Grid.Column="1" x:Name="CategorySearchBox" PlaceholderText="Search…" MinWidth="76"
+                         Text="{Binding CategorySearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="Search categories" ToolTip.Tip="Search categories (Ctrl+Shift+F)"
+                         KeyDown="SearchKeyDown" Padding="5,2" Height="24" MinHeight="0">
+                    <TextBox.InnerLeftContent>
+                        <Path Margin="8,0,0,0" VerticalAlignment="Center" Stroke="{DynamicResource MutedText}" StrokeThickness="1.4"
+                              Data="M11 6 A5 5 0 1 1 1 6 A5 5 0 1 1 11 6 M10 10 L14 14" />
+                    </TextBox.InnerLeftContent>
+                    <TextBox.InnerRightContent>
+                        <Button Classes="flat" Content="✕" ToolTip.Tip="Clear search (Esc)" Click="ClearSearch" IsVisible="{Binding HasCategorySearch}" />
+                    </TextBox.InnerRightContent>
+                </TextBox>
+                <Viewbox Grid.Column="2" MaxWidth="140" StretchDirection="DownOnly" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="RuleButton" Content="Rule…" Classes="flat link" Classes.active="{Binding HasAdvancedRule}"
+                                ToolTip.Tip="View or edit the advanced category rule">
+                            <Button.Flyout>
+                                <Flyout Placement="Top">
+                                    <StackPanel Width="310" Spacing="6">
+                                        <TextBlock Classes="section" Text="Advanced rule" />
+                                        <TextBox Text="{Binding AdvancedRule, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding !CanEdit}" AcceptsReturn="True"
+                                                 TextWrapping="Wrap" MinHeight="56" PlaceholderText="cat == Smoke &amp;&amp; cat != Slow" />
+                                        <TextBlock Classes="muted" Text="An advanced rule overrides the category choices." TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Button Content="Presets ▾" Classes="flat" IsEnabled="{Binding CanEdit}">
+                            <Button.Flyout>
+                                <Flyout Placement="Top">
+                                    <StackPanel Width="240" Spacing="6" IsEnabled="{Binding CanEdit}">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                            <ComboBox x:Name="PresetPicker" ItemsSource="{Binding Presets}"
+                                                      SelectedItem="{Binding SelectedPreset, Mode=TwoWay}"
+                                                      PlaceholderText="Choose a preset" HorizontalAlignment="Stretch">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="local:CategoryPreset">
+                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                            <Button Grid.Column="1" Classes="subtle" Content="Load" Click="ApplyPreset" IsEnabled="{Binding CanApplyPreset}" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                            <TextBox Text="{Binding PresetName, Mode=TwoWay}" PlaceholderText="Preset name" />
+                                            <Button Grid.Column="1" Classes="subtle" Content="Save" Click="SavePreset" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Button Classes="flat" Content="•••" ToolTip.Tip="Category options">
+                            <Button.Flyout>
+                                <MenuFlyout>
+                                    <MenuItem Header="Search categories" InputGesture="Ctrl+Shift+F" Click="SearchCategories" />
+                                    <MenuItem Header="Clear included" Click="ClearIncluded" IsEnabled="{Binding CanEdit}" />
+                                    <MenuItem Header="Clear excluded" Click="ClearExcluded" IsEnabled="{Binding CanEdit}" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                </Viewbox>
             </Grid>
-            <TextBox Grid.Row="1" x:Name="CategorySearchBox" PlaceholderText="Search categories…"
-                     Text="{Binding CategorySearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                     ToolTip.Tip="Search categories (Ctrl+Shift+F)" KeyDown="SearchKeyDown" Padding="5,2" Height="24" MinHeight="0">
-                <TextBox.InnerLeftContent>
-                    <Path Margin="8,0,0,0" VerticalAlignment="Center" Stroke="{DynamicResource MutedText}" StrokeThickness="1.4"
-                          Data="M11 6 A5 5 0 1 1 1 6 A5 5 0 1 1 11 6 M10 10 L14 14" />
-                </TextBox.InnerLeftContent>
-                <TextBox.InnerRightContent>
-                    <Button Classes="flat" Content="✕" ToolTip.Tip="Clear search (Esc)" Click="ClearSearch" IsVisible="{Binding HasCategorySearch}" />
-                </TextBox.InnerRightContent>
-            </TextBox>
-            <Border Grid.Row="2" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,0,0,1">
+            <Border Grid.Row="1" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,0,0,1">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <Button Classes="flat tab" Classes.current="{Binding AllCategories}" Click="ShowAll" Content="{Binding Categories.Count, StringFormat='All  {0}'}" />
                     <Button Classes="flat tab" Classes.current="{Binding IncludedCategories}" Click="ShowIncluded" Content="{Binding IncludedCount, StringFormat='Included  {0}'}" />
                     <Button Classes="flat tab" Classes.current="{Binding ExcludedCategories}" Click="ShowExcluded" Content="{Binding ExcludedCount, StringFormat='Excluded  {0}'}" />
                 </StackPanel>
             </Border>
-            <Border Grid.Row="3" Background="{DynamicResource SubtleSurface}" CornerRadius="2" Padding="7,0,12,0">
+            <Border Grid.Row="2" Background="{DynamicResource SubtleSurface}" CornerRadius="2" Padding="7,0,12,0">
                 <Grid ColumnDefinitions="*,56,35,35">
                     <TextBlock Text="Category" FontWeight="SemiBold" VerticalAlignment="Center" />
                     <Button Grid.Column="1" Classes="flat" MinHeight="21" Padding="2,0" Content="{Binding TestsHeading}" Click="SortTests"
@@ -159,9 +164,9 @@
                     <TextBlock Grid.Column="3" Text="Out" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Grid>
             </Border>
-            <TextBlock Grid.Row="4" Text="{Binding FilterError}" Foreground="{DynamicResource ErrorText}" TextTrimming="CharacterEllipsis"
+            <TextBlock Grid.Row="3" Text="{Binding FilterError}" Foreground="{DynamicResource ErrorText}" TextTrimming="CharacterEllipsis"
                        ToolTip.Tip="{Binding FilterError}" IsVisible="{Binding HasFilterError}" />
-            <ListBox Grid.Row="5" Background="Transparent" BorderThickness="0" Padding="0" Classes.rule="{Binding HasAdvancedRule}" Classes.locked="{Binding !CanEdit}"
+            <ListBox Grid.Row="4" Background="Transparent" BorderThickness="0" Padding="0" Classes.rule="{Binding HasAdvancedRule}" Classes.locked="{Binding !CanEdit}"
                      ScrollViewer.VerticalScrollBarVisibility="Visible" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      ItemsSource="{Binding VisibleCategories}">
                 <ListBox.ItemTemplate>
@@ -187,8 +192,8 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
-            <TextBlock Grid.Row="5" Classes="muted" Text="No matching categories" IsVisible="{Binding NoCategories}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            <Border Grid.Row="6" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,1,0,0" Padding="0,2,0,0" IsEnabled="{Binding CanEdit}">
+            <TextBlock Grid.Row="4" Classes="muted" Text="No matching categories" IsVisible="{Binding NoCategories}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Border Grid.Row="5" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,1,0,0" Padding="0,2,0,0" IsEnabled="{Binding CanEdit}">
                 <Grid ColumnDefinitions="Auto,*,Auto">
                     <Button Classes="flat" IsVisible="{Binding !HasAdvancedRule}" ToolTip.Tip="Match included categories">
                         <StackPanel Orientation="Horizontal">

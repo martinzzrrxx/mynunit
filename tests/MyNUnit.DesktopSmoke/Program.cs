@@ -122,7 +122,7 @@ await session.Dispatch<int>(async () =>
         if (OperatingSystem.IsWindows())
             await VerifyUpdateControls();
         VerifyMappedSource();
-        VerifyAppVersion();
+        VerifyStatusAndCategoryLayout();
         await VerifyProcessUsage();
         await VerifySuite(args[0], "WritesAllOutput", "FailsWithSourceLocation", "sample failure",
             ["console-1", "error-1", "trace-1"], expectCode: false);
@@ -838,7 +838,7 @@ await session.Dispatch<int>(async () =>
         history.Close();
     }
 
-    void VerifyAppVersion()
+    void VerifyStatusAndCategoryLayout()
     {
         var label = window.FindControl<TextBlock>("AppVersionStatus")!;
         var originalWidth = window.Width;
@@ -848,6 +848,16 @@ await session.Dispatch<int>(async () =>
         var position = label.TranslatePoint(new Point(0, 0), window)!.Value;
         Require(label.Bounds.Width > 0 && position.X + label.Bounds.Width <= window.ClientSize.Width,
             "Version label was clipped at minimum width.");
+        var panel = window.FindControl<CategoryPanel>("CategoriesPanel")!;
+        var search = panel.FindControl<TextBox>("CategorySearchBox")!;
+        var title = panel.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Categories");
+        var rule = panel.FindControl<Button>("RuleButton")!;
+        var start = search.TranslatePoint(default, panel)!.Value;
+        var end = rule.TranslatePoint(default, panel)!.Value;
+        var heading = title.TranslatePoint(default, panel)!.Value;
+        Require(search.Bounds.Width >= 76 && title.TranslatePoint(new Point(title.Bounds.Width, 0), panel)!.Value.X <= start.X &&
+            start.X + search.Bounds.Width <= end.X && heading.Y >= start.Y && end.Y < start.Y + search.Bounds.Height,
+            $"Category header at minimum width: title {heading} {title.Bounds}, search {start} {search.Bounds}, Rule {end}, panel {panel.Bounds}.");
         window.Width = originalWidth;
         Dispatcher.UIThread.RunJobs();
         var expected = AppVersionInfo.FromAssembly(typeof(Workspace).Assembly);
