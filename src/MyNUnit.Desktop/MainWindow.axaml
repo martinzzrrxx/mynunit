@@ -542,13 +542,19 @@
                     <TextBlock Classes="muted" Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}"
                                FontSize="11" VerticalAlignment="Center" />
                 </DockPanel>
-                <TextBlock Grid.Column="1" Classes="muted" Text="{Binding RunnerRuntime}"
-                           ToolTip.Tip="{Binding LoadedAssemblyPath}" TextTrimming="CharacterEllipsis"
+                <TextBlock x:Name="RunnerRuntimeStatus" Grid.Column="1" Classes="muted" Text="{Binding RunnerRuntime}"
+                           ToolTip.Tip="{Binding RunnerRuntimeHint}" TextTrimming="CharacterEllipsis"
                            MaxWidth="300" FontSize="11" VerticalAlignment="Center" />
                 <Border Grid.Column="2" Width="1" Height="12" Background="{DynamicResource PanelDivider}" VerticalAlignment="Center" />
-                <TextBlock x:Name="ProcessUsageStatus" Grid.Column="3" Classes="muted" Text="{Binding Usage.Text}"
-                           MinWidth="132" TextAlignment="Right" FontSize="11" VerticalAlignment="Center"
-                           ToolTip.Tip="MyNUnit process. CPU is the percentage of available logical CPU capacity. RAM is resident memory." />
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <TextBlock x:Name="CpuStatus" Classes="muted" Text="{Binding Usage.CpuText}"
+                               MinWidth="60" TextAlignment="Right" FontSize="11" VerticalAlignment="Center"
+                               ToolTip.Tip="Percentage of available CPU capacity used by MyNUnit." />
+                    <Border Width="1" Height="12" Background="{DynamicResource PanelDivider}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="RamStatus" Classes="muted" Text="{Binding Usage.RamText}"
+                               MinWidth="72" TextAlignment="Right" FontSize="11" VerticalAlignment="Center"
+                               ToolTip.Tip="Physical memory used by MyNUnit, in MiB." />
+                </StackPanel>
                 <Border Grid.Column="4" Width="1" Height="12" Background="{DynamicResource PanelDivider}" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <TextBlock Classes="muted" Text="Theme" FontSize="11" VerticalAlignment="Center" />

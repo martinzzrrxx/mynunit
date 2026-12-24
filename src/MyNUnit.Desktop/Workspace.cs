@@ -153,6 +153,16 @@ internal sealed partial class Workspace : Bindable
     public string WindowTitle => loadedAssembly is null ? "MyNUnit" : $"MyNUnit   /   {LoadedAssemblyName}";
     public string LoadedAssemblyName => Path.GetFileName(loadedAssembly) ?? "";
     public string RunnerRuntime { get; private set; } = "";
+    public string RunnerRuntimeHint { get; private set; } = "";
+
+    internal static string FormatRunnerRuntime(string runtime)
+    {
+        const string prefix = ".NET Framework ";
+        return runtime.StartsWith(prefix, StringComparison.Ordinal) &&
+            Version.TryParse(runtime.AsSpan(prefix.Length), out var version)
+            ? prefix + version.ToString(2) : runtime;
+    }
+
     public string? LoadedAssemblyPath => loadedAssembly;
     public bool ShowAssemblyChange => CanEdit && assemblyMonitor?.Changed == true;
 
@@ -523,8 +533,10 @@ internal sealed partial class Workspace : Bindable
         }
         loadedAssembly = path;
         assemblyMonitor = monitor;
-        RunnerRuntime = runtime;
+        RunnerRuntime = FormatRunnerRuntime(runtime);
+        RunnerRuntimeHint = $"{runtime}{Environment.NewLine}{path}";
         Notify(nameof(RunnerRuntime));
+        Notify(nameof(RunnerRuntimeHint));
         Notify(nameof(LoadedAssemblyName));
         Notify(nameof(WindowTitle));
         Notify(nameof(LoadedAssemblyPath));

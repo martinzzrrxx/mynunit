@@ -873,15 +873,16 @@ await session.Dispatch<int>(async () =>
 
     async Task VerifyProcessUsage()
     {
-        var label = window.FindControl<TextBlock>("ProcessUsageStatus")!;
+        var cpu = window.FindControl<TextBlock>("CpuStatus")!;
+        var ram = window.FindControl<TextBlock>("RamStatus")!;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
-        while (label.Text?.StartsWith("CPU —", StringComparison.Ordinal) == true && !deadline.IsCancellationRequested)
+        while (cpu.Text == "CPU —" && !deadline.IsCancellationRequested)
             await Task.Delay(25, timeout.Token);
-        Require(label.Text is { } sample && sample.StartsWith("CPU ", StringComparison.Ordinal) &&
-            !sample.StartsWith("CPU —", StringComparison.Ordinal) && sample.Contains(" · RAM ", StringComparison.Ordinal) &&
-            sample.EndsWith(" MiB", StringComparison.Ordinal),
-            $"The status bar did not report a CPU and memory sample: {label.Text}.");
+        Require(cpu.Text is { } sample && sample.StartsWith("CPU ", StringComparison.Ordinal) && sample != "CPU —" &&
+            ram.Text is { } memory && memory.StartsWith("RAM ", StringComparison.Ordinal) && memory.EndsWith(" MiB", StringComparison.Ordinal) &&
+            cpu.Bounds.Right < ram.Bounds.Left,
+            $"Expected separate CPU and memory readings: {cpu.Text}, {ram.Text}.");
     }
 
     void VerifyTheme()
@@ -949,6 +950,13 @@ await session.Dispatch<int>(async () =>
         Require(workspace.CanRun, workspace.Status);
         Require(workspace.RunnerRuntime.StartsWith(expectCode ? ".NET Framework" : ".NET ", StringComparison.Ordinal),
             $"Unexpected runtime label {workspace.RunnerRuntime}.");
+        var runtimeLabel = window.FindControl<TextBlock>("RunnerRuntimeStatus")!;
+        Require(Workspace.FormatRunnerRuntime(".NET Framework 4.8.10011.0") == ".NET Framework 4.8" &&
+            Workspace.FormatRunnerRuntime(".NET 6.0.36") == ".NET 6.0.36" &&
+            ToolTip.GetTip(runtimeLabel) is string hint && hint.Split(Environment.NewLine) is [var fullRuntime, var loadedPath] &&
+            runtimeLabel.Text == Workspace.FormatRunnerRuntime(fullRuntime) && loadedPath == workspace.LoadedAssemblyPath &&
+            (!expectCode || fullRuntime.Length > runtimeLabel.Text.Length),
+            "The runtime label or its full version and assembly path tooltip is incorrect.");
 
         var tree = window.FindControl<ListBox>("Tests")!;
         if (!expectCode)
