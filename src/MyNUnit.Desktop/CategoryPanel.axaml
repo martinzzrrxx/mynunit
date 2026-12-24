@@ -70,11 +70,11 @@
         <Style Selector="Button.star.pinned:disabled /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Foreground" Value="#D99706" />
         </Style>
-        <Style Selector="ListBox.rule Button.mode">
+        <Style Selector="ListBox.rule Button.mode, ListBox.locked Button.mode, ListBox.locked Button.star">
             <Setter Property="IsEnabled" Value="False" />
         </Style>
     </UserControl.Styles>
-    <Border Classes="island" Padding="5,4" IsEnabled="{Binding CanEdit}">
+    <Border Classes="island" Padding="5,4" IsEnabled="{Binding !IsDiscovering}">
         <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" RowSpacing="2">
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -85,22 +85,22 @@
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                     <Button x:Name="RuleButton" Content="Rule…" Classes="flat link" Classes.active="{Binding HasAdvancedRule}"
-                            ToolTip.Tip="Edit advanced category rule">
+                            ToolTip.Tip="View or edit the advanced category rule">
                         <Button.Flyout>
                             <Flyout Placement="Top">
                                 <StackPanel Width="310" Spacing="6">
                                     <TextBlock Classes="section" Text="Advanced rule" />
-                                    <TextBox Text="{Binding AdvancedRule, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
+                                    <TextBox Text="{Binding AdvancedRule, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding !CanEdit}" AcceptsReturn="True"
                                              TextWrapping="Wrap" MinHeight="56" PlaceholderText="cat == Smoke &amp;&amp; cat != Slow" />
                                     <TextBlock Classes="muted" Text="An advanced rule overrides the category choices." TextWrapping="Wrap" />
                                 </StackPanel>
                             </Flyout>
                         </Button.Flyout>
                     </Button>
-                    <Button Content="Presets ▾" Classes="flat">
+                    <Button Content="Presets ▾" Classes="flat" IsEnabled="{Binding CanEdit}">
                         <Button.Flyout>
                             <Flyout Placement="Top">
-                                <StackPanel Width="240" Spacing="6">
+                                <StackPanel Width="240" Spacing="6" IsEnabled="{Binding CanEdit}">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
                                         <ComboBox x:Name="PresetPicker" ItemsSource="{Binding Presets}"
                                                   SelectedItem="{Binding SelectedPreset, Mode=TwoWay}"
@@ -125,8 +125,8 @@
                         <Button.Flyout>
                             <MenuFlyout>
                                 <MenuItem Header="Search categories" InputGesture="Ctrl+Shift+F" Click="SearchCategories" />
-                                <MenuItem Header="Clear included" Click="ClearIncluded" />
-                                <MenuItem Header="Clear excluded" Click="ClearExcluded" />
+                                <MenuItem Header="Clear included" Click="ClearIncluded" IsEnabled="{Binding CanEdit}" />
+                                <MenuItem Header="Clear excluded" Click="ClearExcluded" IsEnabled="{Binding CanEdit}" />
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
@@ -161,7 +161,7 @@
             </Border>
             <TextBlock Grid.Row="4" Text="{Binding FilterError}" Foreground="{DynamicResource ErrorText}" TextTrimming="CharacterEllipsis"
                        ToolTip.Tip="{Binding FilterError}" IsVisible="{Binding HasFilterError}" />
-            <ListBox Grid.Row="5" Background="Transparent" BorderThickness="0" Padding="0" Classes.rule="{Binding HasAdvancedRule}"
+            <ListBox Grid.Row="5" Background="Transparent" BorderThickness="0" Padding="0" Classes.rule="{Binding HasAdvancedRule}" Classes.locked="{Binding !CanEdit}"
                      ScrollViewer.VerticalScrollBarVisibility="Visible" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      ItemsSource="{Binding VisibleCategories}">
                 <ListBox.ItemTemplate>
@@ -188,7 +188,7 @@
                 </ListBox.ItemTemplate>
             </ListBox>
             <TextBlock Grid.Row="5" Classes="muted" Text="No matching categories" IsVisible="{Binding NoCategories}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            <Border Grid.Row="6" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,1,0,0" Padding="0,2,0,0">
+            <Border Grid.Row="6" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,1,0,0" Padding="0,2,0,0" IsEnabled="{Binding CanEdit}">
                 <Grid ColumnDefinitions="Auto,*,Auto">
                     <Button Classes="flat" IsVisible="{Binding !HasAdvancedRule}" ToolTip.Tip="Match included categories">
                         <StackPanel Orientation="Horizontal">

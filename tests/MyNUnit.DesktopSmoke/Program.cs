@@ -841,6 +841,15 @@ await session.Dispatch<int>(async () =>
     void VerifyAppVersion()
     {
         var label = window.FindControl<TextBlock>("AppVersionStatus")!;
+        var originalWidth = window.Width;
+        window.Width = window.MinWidth;
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var position = label.TranslatePoint(new Point(0, 0), window)!.Value;
+        Require(label.Bounds.Width > 0 && position.X + label.Bounds.Width <= window.ClientSize.Width,
+            "Version label was clipped at minimum width.");
+        window.Width = originalWidth;
+        Dispatcher.UIThread.RunJobs();
         var expected = AppVersionInfo.FromAssembly(typeof(Workspace).Assembly);
         Require(label.IsVisible && label.Text == expected.Text && label.Text.StartsWith("v", StringComparison.Ordinal) &&
             Equals(ToolTip.GetTip(label), expected.Details) && expected.Details.StartsWith($"MyNUnit {expected.Text}", StringComparison.Ordinal),
@@ -1371,6 +1380,10 @@ await session.Dispatch<int>(async () =>
         }
 
         workspace.Search = expectCode ? "WritesTraceBeforeWaiting" : "WaitsAfterWritingTrace";
+        var included = workspace.Categories.Single(c => c.Name == "LongRunning");
+        var excluded = workspace.Categories.Single(c => c.Name == "Quarantined");
+        included.Included = true;
+        excluded.Excluded = true;
         var waiting = FindCases(workspace.TestTree).Single();
         var playIcon = runButton.GetVisualDescendants().OfType<PathIcon>().Single(icon => icon.IsVisible);
         Require(ToolTip.GetTip(runButton)?.ToString()?.StartsWith("Run all tests", StringComparison.Ordinal) == true,
@@ -1388,8 +1401,43 @@ await session.Dispatch<int>(async () =>
             !rerunButton.IsEnabled && !playIcon.IsVisible &&
             runButton.GetVisualDescendants().OfType<PathIcon>().Count(icon => icon.IsVisible) == 1,
             "The toolbar did not switch to its running state.");
+        var categories = window.FindControl<CategoryPanel>("CategoriesPanel")!;
+        Button CategoryTabButton(string name) => categories.GetVisualDescendants().OfType<Button>()
+            .Single(b => b.Classes.Contains("tab") && b.Content?.ToString()?.StartsWith(name, StringComparison.Ordinal) == true);
+        var originalTree = workspace.TestTree;
+        Tap(window, CategoryTabButton("Included"), new Point(10, 10));
+        Require(workspace.IncludedCategories && workspace.VisibleCategories.Single() == included,
+            "Cannot browse included categories during a run.");
+        var actions = categories.GetVisualDescendants().OfType<Button>().Where(b => b.DataContext == included).ToArray();
+        Require(actions.Length == 3 && actions.All(b => !b.IsEffectivelyEnabled) &&
+            categories.GetVisualDescendants().OfType<Button>().Where(b => b.Content is "Clear filters" or "Presets ▾")
+                .All(b => !b.IsEffectivelyEnabled), "Category changes were available during a run.");
+        Tap(window, CategoryTabButton("Excluded"), new Point(10, 10));
+        Require(workspace.ExcludedCategories && workspace.VisibleCategories.Single() == excluded,
+            "Cannot browse excluded categories during a run.");
+        Tap(window, CategoryTabButton("All"), new Point(10, 10));
+        Require(workspace.AllCategories && workspace.VisibleCategories.Count == workspace.Categories.Count &&
+            categories.FindControl<TextBox>("CategorySearchBox")!.IsEffectivelyEnabled &&
+            ReferenceEquals(originalTree, workspace.TestTree) && included.Included && excluded.Excluded,
+            "Browsing categories changed the active filters or test tree.");
+        var options = categories.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "•••"));
+        Tap(window, options, new Point(10, 10));
+        var commands = window.GetVisualDescendants().OfType<MenuItem>().Where(m => m.IsEffectivelyVisible &&
+            m.Header is "Clear included" or "Clear excluded").ToArray();
+        Require(commands.Length == 2 && commands.All(m => !m.IsEffectivelyEnabled),
+            "Category menu offered to clear filters during a run.");
+        options.Flyout!.Hide();
+        Dispatcher.UIThread.RunJobs();
+        Tap(window, categories.FindControl<Button>("RuleButton")!, new Point(10, 10));
+        var ruleEditor = window.GetVisualDescendants().OfType<TextBox>().Single(box => box.AcceptsReturn && box.IsEffectivelyVisible);
+        Require(ruleEditor.IsReadOnly, "Advanced rule is editable during a run.");
+        categories.FindControl<Button>("RuleButton")!.Flyout!.Hide();
+        Dispatcher.UIThread.RunJobs();
         Click(runButton);
         await WaitForRun();
+        Require(categories.GetVisualDescendants().OfType<Button>().Any(b => b.Classes.Contains("mode") && b.IsEffectivelyEnabled),
+            "Category editing remained disabled after the run.");
+        workspace.ClearCategoryFilters();
         Require(waiting.Outcome == "Stopped" && workspace.CanRun && string.Concat(workspace.RunOutput.Select(row => row.Raw)).Contains(marker, StringComparison.Ordinal),
             $"The tool did not recover cleanly from cancellation. {workspace.Status}");
         Require(workspace.Progress is { Total: 1, Completed: 0 } &&

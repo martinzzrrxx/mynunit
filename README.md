@@ -38,6 +38,7 @@ During discovery or execution, the Run button changes to **Stop**. Use **Rerun f
 - Click **+** to include a category or **−** to exclude it. Click the same button again to clear the choice. Exclusions take priority.
 - Choose **Match: Any** to accept any included category or **Match: All** to require every included category. With no inclusions, only exclusions apply.
 - Star frequently used categories to pin them. Click **Tests** to sort by test count across the assembly. Use **Presets** to save and reuse filter combinations.
+- During a run, you can switch between **All**, **Included** and **Excluded**, search and sort categories, and view the advanced rule. Editing is available again when the run ends.
 
 For exceptions to the usual exclusion rules, open **Rule…**. For example, this rule runs network tests outside quarantine, plus every smoke test, including quarantined smoke tests.
 

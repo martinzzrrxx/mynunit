@@ -79,13 +79,17 @@ internal sealed partial class CategoryPanel : UserControl
             menu.Items.Add(item);
         }
 
-        Add(category.Favorite ? "Remove favorite" : "Add favorite", () => Model.ToggleFavorite(category));
-        Add("Include", () => category.Included = true, !Model.HasAdvancedRule);
-        Add("Exclude", () => category.Excluded = true, !Model.HasAdvancedRule);
-        Add("Clear selection", () => category.Mode = 0, !Model.HasAdvancedRule && category.Mode != 0);
+        if (Model.CanEdit)
+        {
+            Add(category.Favorite ? "Remove favorite" : "Add favorite", () => Model.ToggleFavorite(category));
+            Add("Include", () => category.Included = true, !Model.HasAdvancedRule);
+            Add("Exclude", () => category.Excluded = true, !Model.HasAdvancedRule);
+            Add("Clear selection", () => category.Mode = 0, !Model.HasAdvancedRule && category.Mode != 0);
+        }
         if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
             Add("Copy category name", async () => await clipboard.SetTextAsync(category.Name));
-        menu.ShowAt(row, showAtPointer: e.TryGetPosition(row, out _));
+        if (menu.Items.Count > 0)
+            menu.ShowAt(row, showAtPointer: e.TryGetPosition(row, out _));
         e.Handled = true;
     }
 }

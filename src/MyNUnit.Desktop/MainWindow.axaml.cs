@@ -49,7 +49,7 @@ internal sealed partial class MainWindow : Window
         }
         AddHandler(KeyDownEvent, (_, e) =>
         {
-            if (e.Key == Key.F && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && workspace.CanEdit)
+            if (e.Key == Key.F && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && !workspace.IsDiscovering)
             {
                 CategoriesPanel.FocusSearch();
                 e.Handled = true;
