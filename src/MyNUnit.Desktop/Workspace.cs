@@ -268,6 +268,7 @@ internal sealed partial class Workspace : Bindable
     public string ExportFileStem => lastRun?.FileStem ?? "MyNUnit";
     public RunProgress Progress { get; } = new();
     public ProcessUsage Usage { get; } = new();
+    public AppVersionInfo AppVersion { get; } = AppVersionInfo.Current;
 
     public TestNode? SelectedNode
     {

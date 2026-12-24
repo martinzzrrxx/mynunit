@@ -526,7 +526,7 @@
         </Grid>
 
         <Border Grid.Row="3" Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,1,0,0" Padding="8,3">
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10">
                 <Ellipse Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Center" Fill="{DynamicResource SuccessText}" IsVisible="{Binding CanEdit}" />
                 <Ellipse Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Center" Fill="{DynamicResource ActiveText}" IsVisible="{Binding IsBusy}" />
                 <DockPanel Margin="14,0,0,0">
@@ -551,6 +551,10 @@
                               ItemsSource="{Binding ColorThemes}" SelectedItem="{Binding ColorTheme, Mode=TwoWay}"
                               AutomationProperties.Name="Color theme" ToolTip.Tip="Choose System, Light, or Dark appearance" />
                 </StackPanel>
+                <Border Grid.Column="6" Width="1" Height="12" Background="{DynamicResource PanelDivider}" VerticalAlignment="Center" />
+                <TextBlock x:Name="AppVersionStatus" Grid.Column="7" Classes="muted" Text="{Binding AppVersion.Text}"
+                           FontSize="11" VerticalAlignment="Center" ToolTip.Tip="{Binding AppVersion.Details}"
+                           AutomationProperties.Name="Application version" />
             </Grid>
         </Border>
     </Grid>

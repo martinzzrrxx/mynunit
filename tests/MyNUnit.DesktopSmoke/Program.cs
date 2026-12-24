@@ -122,6 +122,7 @@ await session.Dispatch<int>(async () =>
         if (OperatingSystem.IsWindows())
             await VerifyUpdateControls();
         VerifyMappedSource();
+        VerifyAppVersion();
         await VerifyProcessUsage();
         await VerifySuite(args[0], "WritesAllOutput", "FailsWithSourceLocation", "sample failure",
             ["console-1", "error-1", "trace-1"], expectCode: false);
@@ -835,6 +836,20 @@ await session.Dispatch<int>(async () =>
         Require(testHistory.Title!.Contains(names[0]), "Performance opened the wrong test.");
         testHistory.Close();
         history.Close();
+    }
+
+    void VerifyAppVersion()
+    {
+        var label = window.FindControl<TextBlock>("AppVersionStatus")!;
+        var expected = AppVersionInfo.FromAssembly(typeof(Workspace).Assembly);
+        Require(label.IsVisible && label.Text == expected.Text && label.Text.StartsWith("v", StringComparison.Ordinal) &&
+            Equals(ToolTip.GetTip(label), expected.Details) && expected.Details.StartsWith($"MyNUnit {expected.Text}", StringComparison.Ordinal),
+            $"The status bar did not report the expected application version: {label.Text}.");
+        Require(AppVersionInfo.Create("0.6.0+acc95bbd3d7a8e9f", null) == new AppVersionInfo("v0.6.0", "MyNUnit v0.6.0 (acc95bb)") &&
+            AppVersionInfo.Create("v1.2.3-beta.1", null) == new AppVersionInfo("v1.2.3-beta.1", "MyNUnit v1.2.3-beta.1") &&
+            AppVersionInfo.Create(null, new Version(2, 4, 1, 0)) == new AppVersionInfo("v2.4.1", "MyNUnit v2.4.1") &&
+            AppVersionInfo.Create(null, new Version(2, 4, 1, 5)) == new AppVersionInfo("v2.4.1.5", "MyNUnit v2.4.1.5"),
+            "Version formatting did not handle release, prerelease, or assembly version fallbacks.");
     }
 
     async Task VerifyProcessUsage()
