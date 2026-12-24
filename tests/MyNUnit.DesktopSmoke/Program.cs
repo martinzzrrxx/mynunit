@@ -975,9 +975,13 @@ await session.Dispatch<int>(async () =>
             Click(runButton);
             await WaitForRun();
             var expected = FindCases(groups).Select(node => node.Case!.FullName).Order();
-            var actual = XDocument.Parse(await Export(xml: true)).Descendants("test-case")
-                .Select(node => (string)node.Attribute("fullname")!).Order();
+            var groupReport = XDocument.Parse(await Export(xml: true)).Descendants("test-case").ToArray();
+            var actual = groupReport.Select(node => (string)node.Attribute("fullname")!).Order();
             Require(actual.SequenceEqual(expected), "Toolbar ran tests outside the two checked groups.");
+            Require(parent.Duration == Workspace.FormatSeconds(groupReport.Sum(Workspace.DurationSeconds) ?? 0) &&
+                groups.Single(group => group.HasFailures).Duration == Workspace.FormatSeconds(
+                    groupReport.Where(node => (string?)node.Attribute("result") == "Failed").Sum(Workspace.DurationSeconds) ?? 0),
+                "Collapsed groups should sum all child durations, including failures, exactly once.");
             Require(groups.Single(group => group.Name == "RunnerSamples") is { AllPassed: true, GroupCount: "0/2" } &&
                 groups.Single(group => group.Name == "FailureCodeSamples") is { HasFailures: true, GroupCount: "2/2" } &&
                 parent is { HasFailures: true, GroupCount: "2/5" }, "Collapsed fixture results did not reach the parent.");
@@ -1495,6 +1499,9 @@ await session.Dispatch<int>(async () =>
             var icon = tree.GetVisualDescendants().OfType<OutcomeIcon>()
                 .Single(item => ReferenceEquals(item.DataContext, group));
             Require(icon.IsVisible && icon.Outcome == outcome, $"Expected a {outcome} group icon.");
+            Require(group.Duration.Length > 0 && tree.GetVisualDescendants().OfType<TextBlock>().Any(label =>
+                ReferenceEquals(label.DataContext, group) && label.IsVisible && label.Text == group.Duration),
+                "Missing group duration in the test tree.");
             var labels = tree.GetVisualDescendants().OfType<TextBlock>()
                 .Where(label => ReferenceEquals(label.DataContext, group) &&
                     (label.Text == group.Name || label.Text == group.GroupCount)).ToArray();

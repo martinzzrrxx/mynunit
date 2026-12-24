@@ -813,7 +813,7 @@ internal sealed partial class Workspace : Bindable
         foreach (var node in visibleTests.Values)
         {
             node.Outcome = "";
-            node.Duration = "";
+            node.SetDuration(null);
         }
         RefreshSelectedDetails();
         var suiteFailed = false;
@@ -933,7 +933,7 @@ internal sealed partial class Workspace : Bindable
 
     private void RecordResult(string name, XElement node)
     {
-        var duration = FormatTestDuration(node);
+        var seconds = DurationSeconds(node);
         // Batch membership changes on the UI timer. The final report can repeat every live result.
         if (Progress.Filter.Matches(node) != Progress.Filter.Matches(results.GetValueOrDefault(name)))
             outcomeFilterDirty = true;
@@ -941,9 +941,9 @@ internal sealed partial class Workspace : Bindable
         if (visibleTests.TryGetValue(name, out var row))
         {
             row.Outcome = (string?)node.Attribute("result") ?? "";
-            row.Duration = duration;
+            row.SetDuration(seconds);
         }
-        Progress.TestFinished(name, node, duration);
+        Progress.TestFinished(name, node, seconds is { } value ? FormatSeconds(value) : "");
     }
 
     internal static decimal? DurationSeconds(XElement result) =>
@@ -1193,7 +1193,7 @@ internal sealed partial class Workspace : Bindable
             if (previousResults is not null && previousResults.TryGetValue(test.FullName, out var result))
             {
                 leaf.Outcome = (string?)result.Attribute("result") ?? "";
-                leaf.Duration = FormatTestDuration(result);
+                leaf.SetDuration(DurationSeconds(result));
             }
             leaves[test.FullName] = leaf;
             siblings.Add(leaf);
@@ -1313,7 +1313,8 @@ internal sealed class TestNode(string name, TestCase? test = null, bool selected
     private bool isChecked = selected;
     private bool isExpanded;
     private string outcome = "";
-    private string duration = "";
+    private decimal totalSeconds;
+    private int timedCount;
     public string Name { get; } = name;
     public TestCase? Case { get; } = test;
     public TestGroup? Group { get; init; }
@@ -1330,10 +1331,31 @@ internal sealed class TestNode(string name, TestCase? test = null, bool selected
         {
             var previous = outcome;
             if (Set(ref outcome, value))
+            {
+                Notify(nameof(DurationHint));
                 parent?.UpdateResults(previous, value);
+            }
         }
     }
-    public string Duration { get => duration; set => Set(ref duration, value); }
+    public string Duration => timedCount == 0 ? "" : Workspace.FormatSeconds(totalSeconds);
+    public string DurationHint => IsTest ? Outcome :
+        "Sum of child test times under the current filters, including failed tests.";
+
+    // Replace the leaf's contribution when the final report repeats or corrects a live result.
+    public void SetDuration(decimal? seconds)
+    {
+        var delta = seconds.GetValueOrDefault() - totalSeconds;
+        var countDelta = (seconds.HasValue ? 1 : 0) - timedCount;
+        if (delta == 0 && countDelta == 0)
+            return;
+        for (TestNode? node = this; node != null; node = node.Parent)
+        {
+            node.totalSeconds += delta;
+            node.timedCount += countDelta;
+            node.Notify(nameof(Duration));
+        }
+    }
+
     public List<TestNode> Children { get; } = [];
     private int checkedCount;
     private int passedCount;
