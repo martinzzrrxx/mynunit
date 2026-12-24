@@ -13,6 +13,9 @@
         <x:Double x:Key="CheckBoxMinHeight">22</x:Double>
     </Window.Resources>
     <Window.Styles>
+        <Style Selector="ComboBox#RecentAssemblyPicker /template/ Popup">
+            <Setter Property="Placement" Value="BottomEdgeAlignedLeft" />
+        </Style>
         <Style Selector="FlyoutPresenter.stackPicker">
             <Setter Property="MaxWidth" Value="920" />
             <Setter Property="Padding" Value="8" />
@@ -21,23 +24,27 @@
     <Grid RowDefinitions="Auto,Auto,*,Auto">
         <Border Background="{DynamicResource ToolbarBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="0,0,0,1" Padding="8,5">
             <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
-                <Border Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="1"
-                        CornerRadius="{DynamicResource ControlCornerRadius}" Height="26" Padding="6,0,1,0" VerticalAlignment="Center">
-                    <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="4">
-                        <PathIcon Width="13" Height="13" Foreground="{DynamicResource MutedText}" VerticalAlignment="Center"
-                                  Data="M2 3 V0 H0 V6 H6 V4 H3.6 A6 6 0 1 1 2.2 9 H0.2 A8 8 0 1 0 2 3 Z M7 4 H8.5 V8 L12 10 11 11.5 7 9 Z" />
-                        <ComboBox x:Name="RecentAssemblyPicker" Grid.Column="1" Width="80" MinHeight="24" Height="24"
-                                  PlaceholderText="Recent" Background="Transparent" BorderThickness="0" Padding="4,0,6,0"
-                                  VerticalAlignment="Center" ItemsSource="{Binding RecentAssemblies}"
-                                  IsEnabled="{Binding CanEdit}" SelectionChanged="OpenRecent">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="x:String">
-                                    <TextBlock Text="{Binding}" MaxWidth="380" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding}" />
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                    </Grid>
-                </Border>
+                <Grid Width="106" Height="26" VerticalAlignment="Center">
+                    <Border Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelDivider}" BorderThickness="1"
+                            CornerRadius="{DynamicResource ControlCornerRadius}" />
+                    <ComboBox x:Name="RecentAssemblyPicker" HorizontalAlignment="Stretch" MinHeight="24" Height="24"
+                              PlaceholderText="Recent" Background="Transparent" BorderThickness="0" Padding="28,0,8,0"
+                              VerticalAlignment="Center" ItemsSource="{Binding RecentAssemblies}"
+                              IsEnabled="{Binding CanEdit}" SelectionChanged="OpenRecent">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" MaxWidth="500" ToolTip.Tip="{Binding}">
+                                    <TextBlock Text="{Binding Converter={x:Static local:MainWindow.RecentFileName}}"
+                                               FontWeight="Bold" MaxWidth="200" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="1" Classes="muted" Text="{Binding}" TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <PathIcon Width="13" Height="13" Margin="7,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                              IsHitTestVisible="False" Foreground="{DynamicResource MutedText}"
+                              Data="M2 3 V0 H0 V6 H6 V4 H3.6 A6 6 0 1 1 2.2 9 H0.2 A8 8 0 1 0 2 3 Z M7 4 H8.5 V8 L12 10 11 11.5 7 9 Z" />
+                </Grid>
                 <Button Grid.Column="1" Classes="toolbar" Click="Browse" IsEnabled="{Binding CanEdit}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <PathIcon Width="14" Height="12" Foreground="{DynamicResource MutedText}"

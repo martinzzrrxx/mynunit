@@ -1686,6 +1686,23 @@ await session.Dispatch<int>(async () =>
 
             var recentPicker = restoredWindow.FindControl<ComboBox>("RecentAssemblyPicker") ??
                 throw new InvalidOperationException("Could not find the recent assembly picker.");
+            var recentButton = recentPicker.FindAncestorOfType<Grid>()!;
+            Tap(restoredWindow, recentButton, new Point(13, 13));
+            Require(recentPicker.IsDropDownOpen, "Clicking the Recent icon did not open the list.");
+            Dispatcher.UIThread.RunJobs();
+            var recentItem = (ComboBoxItem)recentPicker.ContainerFromIndex(0)!;
+            var popupBorder = recentItem.FindAncestorOfType<Border>()!;
+            var offset = popupBorder.TranslatePoint(default, recentButton)!.Value.X;
+            Require(Math.Abs(offset) <= 1, $"Recent popup was offset by {offset} from its button.");
+            Require(recentItem.Bounds.Width is > 0 and <= 540, $"Recent item is too wide: {recentItem.Bounds.Width}.");
+            var labels = recentItem.GetVisualDescendants().OfType<TextBlock>().ToArray();
+            var pathLabel = labels.Single(t => t.Text == lastPath);
+            Require(labels.Any(t => t.Text == Path.GetFileName(lastPath) && t.FontWeight == FontWeight.Bold &&
+                    t.TextWrapping == TextWrapping.NoWrap) &&
+                pathLabel.TextWrapping == TextWrapping.NoWrap && pathLabel.TextTrimming == TextTrimming.CharacterEllipsis &&
+                Equals(ToolTip.GetTip(pathLabel.FindAncestorOfType<Grid>()!), lastPath),
+                "Recent assemblies should fit on one line and show the full path on hover.");
+            recentPicker.IsDropDownOpen = false;
             if (args.Length == 2)
             {
                 var otherPath = restored.RecentAssemblies.Single(path => path != lastPath);

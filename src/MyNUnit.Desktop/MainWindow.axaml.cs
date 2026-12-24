@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Data.Converters;
 using Avalonia.Threading;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -11,6 +12,9 @@ namespace MyNUnit.Desktop;
 
 internal sealed partial class MainWindow : Window
 {
+    public static readonly FuncValueConverter<string, string> RecentFileName =
+        new(path => Path.GetFileName(path) ?? "");
+
     private readonly Workspace workspace;
     private Size normalWindowSize;
     private bool restoreMaximized;
