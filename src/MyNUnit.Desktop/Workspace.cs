@@ -1015,8 +1015,16 @@ internal sealed partial class Workspace : Bindable
         var receivedReport = false;
         var expectedReport = names is null ? "discovery" : "result";
         var logged = new HashSet<string>(StringComparer.Ordinal);
-        var code = await Task.Run(() => RunnerProcess.ExecuteAsync(path, names, async entry =>
+        var accessViolation = false;
+        XElement[]? previous = null;
+        async Task ReceiveAsync(RunnerEvent entry)
         {
+            if (entry.Kind is "stderr" or "runner-error" &&
+                entry.Text?.Contains("AccessViolationException", StringComparison.Ordinal) == true)
+                accessViolation = true;
+            // A replacement runner discovers only its remaining subset. Keep the original progress tiles.
+            if (previous != null && entry.Kind == "discovery")
+                return;
             // These streams can produce thousands of messages between UI frames.
             if (entry.Kind is "stdout" or "stderr" or "trace" or "test-stdout" or "test-stderr")
             {
@@ -1045,12 +1053,49 @@ internal sealed partial class Workspace : Bindable
                     AppendLog(entry.Text ?? "");
                 if (entry.Kind is "runner-error" or "no-tests")
                     runnerError = entry.Text?.Split('\n', 2)[0].Trim() ?? "";
+                if (previous != null && entry.Kind == "result" && parsed != null)
+                    parsed = RecoveredReport(previous, parsed);
                 onEvent(entry, parsed);
                 if (entry.Kind == expectedReport && entry.Xml is not null)
                     receivedReport = true;
             });
-        }, token), token);
-        token.ThrowIfCancellationRequested();
+        }
+
+        int code;
+        while (true)
+        {
+            code = await Task.Run(() => RunnerProcess.ExecuteAsync(path, names, ReceiveAsync, token), token);
+            token.ThrowIfCancellationRequested();
+            const int statusAccessViolation = unchecked((int)0xC0000005);
+            if (names == null || receivedReport || code == 0 || (code != statusAccessViolation && !accessViolation))
+                break;
+
+            if (!RecordAccessViolation(code, logged, onEvent))
+            {
+                Status = "Runner exited with an access violation before an active test could be identified.";
+                AppendLog(Status + Environment.NewLine);
+                return false;
+            }
+
+            previous = Progress.Tiles.Select(t => t.Result).OfType<XElement>().ToArray();
+            var remaining = Progress.Tiles.Where(t => t.Result == null).Select(t => t.FullName).ToArray();
+            if (remaining.Length == 0)
+            {
+                onEvent(new RunnerEvent("result"), RecoveredReport(previous, null));
+                return true;
+            }
+            // Filters select full names. Never restart a completed case or loop on an unchanged selection.
+            if (remaining.Length >= names.Length || remaining.Any(results.ContainsKey))
+            {
+                Status = "Cannot safely resume after an access violation because test names are ambiguous.";
+                return false;
+            }
+            names = remaining;
+            Status = $"Restarting runner after access violation · {names.Length:N0} cases remaining…";
+            AppendLog(Status + Environment.NewLine);
+            runnerError = stderr = "";
+            accessViolation = false;
+        }
         if (code == 0 || (names is not null && code == 1))
         {
             if (receivedReport)
@@ -1062,6 +1107,29 @@ internal sealed partial class Workspace : Bindable
         Status = runnerError.Length > 0 ? runnerError : stderr.Length > 0 ? stderr : $"Runner exited with code {code}.";
         return false;
     }
+
+    private bool RecordAccessViolation(int code, HashSet<string> logged, Action<RunnerEvent, XElement?> onEvent)
+    {
+        var active = Progress.Tiles.Where(t => t.Outcome == "Running").ToArray();
+        var message = $"Runner exited with an access violation (AccessViolationException, exit code 0x{code:X8}).";
+        if (active.Length > 1)
+            message += " Multiple tests were running. The faulting test could not be identified.";
+        foreach (var tile in active)
+        {
+            var failure = new XElement("test-case",
+                tile.Id == null ? null : new XAttribute("id", tile.Id),
+                new XAttribute("name", tile.Name), new XAttribute("fullname", tile.FullName),
+                new XAttribute("result", "Failed"), new XAttribute("label", "Error"),
+                new XElement("failure", new XElement("message", message)));
+            LogResult(failure, logged);
+            onEvent(new RunnerEvent("nunit-event"), failure);
+        }
+        return active.Length > 0;
+    }
+
+    private static XElement RecoveredReport(XElement[] previous, XElement? finalReport) =>
+        new("test-suite", new XAttribute("type", "TestSuite"), new XAttribute("name", "Recovered run"),
+            new XAttribute("result", "Failed"), new XAttribute("site", "Child"), previous, finalReport);
 
     private bool updatingGroup;
 

@@ -36,7 +36,9 @@ internal sealed class NUnitSession
         var framework = context.LoadFromAssemblyPath(frameworkPath);
         var testAssembly = context.LoadFromAssemblyPath(assemblyPath);
         var controllerType = framework.GetType("NUnit.Framework.Api.FrameworkController", throwOnError: true)!;
-        var controller = Activator.CreateInstance(controllerType, testAssembly, "1", new Hashtable())!;
+        // Flush each start and finish before the next test can terminate the process.
+        var settings = new Hashtable { ["SynchronousEvents"] = true };
+        var controller = Activator.CreateInstance(controllerType, testAssembly, "1", settings)!;
 
         load = Bind<Func<string>>("LoadTests", Type.EmptyTypes);
         explore = Bind<Func<string, string>>("ExploreTests", [typeof(string)]);

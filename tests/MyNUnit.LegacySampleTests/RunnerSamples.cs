@@ -6,6 +6,23 @@ using Win32Exception = System.ComponentModel.Win32Exception;
 namespace MyNUnit.LegacySampleTests;
 
 [TestFixture]
+public sealed class AccessViolationRecovery
+{
+    [Test]
+    public void A_Before() { }
+
+    [Test]
+    public void B_Crash()
+    {
+        // Simulate a Windows access violation without corrupting process memory.
+        Environment.Exit(unchecked((int)0xC0000005));
+    }
+
+    [Test]
+    public void C_After() { }
+}
+
+[TestFixture]
 [Category("Legacy")]
 public sealed class RunnerSamples
 {

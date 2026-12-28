@@ -52,6 +52,8 @@ An active rule overrides the category buttons. Click **Rule active ×** to retur
 
 The progress bar shows completion and elapsed time. Hover over a tile for details or click it to select the corresponding test. For large runs, click a grouped tile to open a live heatmap of individual tests.
 
+If an access violation terminates the runner during a test, MyNUnit keeps completed results and starts a fresh process for the remaining tests. Fixture setup may run again. Tests in progress at the time of the crash are marked as failed because the runner cannot identify which parallel test caused the crash. The log, XML export, and history cover the entire run. If no test was known to be running, MyNUnit stops to avoid repeating the crash.
+
 Use the dropdown beside the test search box to filter the explorer, progress bar, and heatmap by the latest run. Choose **All**, **Failed**, **Ignored**, **Passed**, **Skipped** (other skipped tests), or **Other** (remaining results, such as inconclusive tests). Search and category filters still apply to the explorer. **Run** uses the matching tests. Select **All** or clear the filter on the progress bar to reset the outcome filter.
 
 Select a failed test to inspect its duration, error message, stack trace, and output. When available, MyNUnit also shows the error code and HRESULT. Click the file name and line number above the source preview to open the stack trace. Choose a frame to highlight its source line, or drag across the text to copy it. If the build machine used a different source directory, open **Path mapping…**, enter the build and local source roots, and click **Apply mapping**.

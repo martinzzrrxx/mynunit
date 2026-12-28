@@ -1298,6 +1298,26 @@ await session.Dispatch<int>(async () =>
             savedSetup.Stack.Contains("RunnerSamples.cs", StringComparison.Ordinal),
             "History comparison lost the parent fixture's failure or stack trace.");
 
+        if (OperatingSystem.IsWindows())
+        {
+            workspace.Search = "AccessViolationRecovery";
+            await workspace.RunMatchedAsync();
+            Require(workspace.Progress is { Total: 3, Completed: 3, Failed: 1, Passed: 2 } &&
+                workspace.Progress.Tiles.Single(t => t.Name == "B_Crash").Result?.Value.Contains("AccessViolationException") == true,
+                $"Access violation recovery failed: {workspace.Status}, {workspace.Progress.Summary}");
+            var recovered = XDocument.Parse(await Export(xml: true));
+            Require(recovered.Descendants("test-case").Count() == 3 && (int?)recovered.Root?.Attribute("failed") == 1 &&
+                (await Export(xml: false)).Contains("Restarting runner after access violation") &&
+                RunHistory.ReadResults(workspace.ListRuns()[0].Run, includeDetails: true).Count() == 3,
+                "Recovery lost or duplicated results in the report or history.");
+            workspace.Search = "B_Crash";
+            await workspace.RunMatchedAsync();
+            Require(workspace.Progress is { Total: 1, Completed: 1, Failed: 1 } &&
+                XDocument.Parse(await Export(xml: true)).Descendants("test-case").Single().Attribute("result")?.Value == "Failed" &&
+                !(await Export(xml: false)).Contains("Restarting runner"),
+                "A crash in the last test should finish the report without launching another runner.");
+        }
+
         string? oldLog = null;
         if (!expectCode)
         {

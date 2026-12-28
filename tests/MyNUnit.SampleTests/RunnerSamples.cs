@@ -5,6 +5,23 @@ using Win32Exception = System.ComponentModel.Win32Exception;
 namespace MyNUnit.SampleTests;
 
 [TestFixture]
+public sealed class AccessViolationRecovery
+{
+    [Test, Order(1)]
+    public void A_Before() { }
+
+    [Test, Order(2)]
+    public void B_Crash()
+    {
+        // Simulate a Windows access violation without corrupting process memory.
+        Environment.Exit(unchecked((int)0xC0000005));
+    }
+
+    [Test, Order(3)]
+    public void C_After() { }
+}
+
+[TestFixture]
 [Category("Smoke")]
 [Parallelizable(ParallelScope.All)]
 public sealed class RunnerSamples
