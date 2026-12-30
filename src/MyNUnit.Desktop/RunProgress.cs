@@ -98,7 +98,16 @@ internal sealed class RunProgress : Bindable
     public bool HasOther => Other > 0;
     public int Total => tiles.Count;
     private double Percent => Total == 0 ? 0 : Math.Floor(1000d * Completed / Total) / 10;
-    public string Summary => $"{Completed:N0}/{Total:N0} · {Percent:0.#}% · {Elapsed.TotalSeconds:0.0} s";
+    public string Summary => $"{Completed:N0}/{Total:N0} · {Percent:0.#}% · {FormatElapsed(Elapsed)}";
+
+    private static string FormatElapsed(TimeSpan elapsed)
+    {
+        if (elapsed.TotalHours >= 1)
+            return $"{(long)elapsed.TotalHours}h {elapsed.Minutes:00}m {elapsed.Seconds:00}s";
+        if (elapsed.TotalMinutes >= 1)
+            return $"{elapsed.Minutes}m {elapsed.Seconds:00}s";
+        return $"{Math.Truncate(elapsed.TotalSeconds * 10) / 10:0.0} s";
+    }
 
     public void Start(IEnumerable<string> names, IReadOnlyDictionary<string, string>? originals = null)
     {

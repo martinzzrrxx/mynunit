@@ -103,7 +103,7 @@
                             </local:RunSurface>
                         </Grid>
                     </Border>
-                    <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Progress.Summary}" Width="216" TextAlignment="Right" TextTrimming="CharacterEllipsis"
+                    <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Progress.Summary}" MinWidth="216" TextAlignment="Right" TextTrimming="CharacterEllipsis"
                                FontSize="11" FontFamily="Cascadia Code, Consolas, Menlo, monospace" VerticalAlignment="Center"
                                ToolTip.Tip="{Binding Progress.Summary}" />
                 </Grid>

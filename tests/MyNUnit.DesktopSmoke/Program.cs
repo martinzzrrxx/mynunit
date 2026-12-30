@@ -2121,6 +2121,16 @@ static void VerifySkippedGroups()
 static void VerifyProgressGroups()
 {
     var progress = new RunProgress();
+    foreach (var (milliseconds, expected) in new[]
+    {
+        (5_600, $"{5.6:0.0} s"), (59_999, $"{59.9:0.0} s"), (60_000, "1m 00s"),
+        (1_005_000, "16m 45s"), (3_600_000, "1h 00m 00s"), (90_125_000, "25h 02m 05s")
+    })
+    {
+        progress.Restore([], TimeSpan.FromMilliseconds(milliseconds));
+        Require(progress.Summary.EndsWith(" · " + expected, StringComparison.Ordinal),
+            $"Incorrect elapsed time for {milliseconds} ms: {progress.Summary}");
+    }
     var discovered = Enumerable.Range(1, 27).Select(index => new XElement("test-case",
         new XAttribute("id", index), new XAttribute("name", $"Case {index}"), new XAttribute("fullname", "Same.Name"))).ToArray();
     progress.Start(Enumerable.Repeat("Same.Name", discovered.Length));
