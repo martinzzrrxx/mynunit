@@ -5,6 +5,7 @@
     <DebugType>portable</DebugType>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="System.Configuration" />
     <PackageReference Include="NUnit" Version="2.6.4" />
   </ItemGroup>
 </Project>

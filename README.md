@@ -16,6 +16,8 @@ The desktop app includes its own .NET 10 runtime. Tests run in a separate proces
 | NUnit 3 targeting .NET 6 or later | A .NET runtime compatible with the test assembly and its dependencies |
 | NUnit 2.6.4 targeting .NET Framework 4.8 | .NET Framework 4.8 on Windows |
 
+The NUnit 2 runner loads each test assembly in a separate AppDomain. It uses the test DLL's directory as the application base and working directory, and reads configuration from `<assembly>.dll.config` when present.
+
 ## Update MyNUnit
 
 The installed Windows app checks GitHub Releases at startup. Click **Check for updates** in the status bar to check again. When an update is available, click **Update to v…** to download it. Choose **Restart & update** when you are ready. Restart is disabled during discovery and test runs. Save any results or logs you need before restarting.

@@ -25,6 +25,11 @@ function Get-Cases($events, $kind) {
     ([xml]$record.xml).SelectNodes('//test-case')
 }
 
+$domain = Invoke-LegacyRun domain 0 @('--test', 'MyNUnit.LegacySampleTests.RunnerSamples.UsesTestAssemblyDomain')
+if ((Get-Cases $domain result).result -ne 'Passed') {
+    throw 'The legacy test did not run in its own configured AppDomain.'
+}
+
 $logs = Invoke-LegacyRun output 0 @('--include', 'Legacy', '--include', 'Network',
     '--exclude', 'Quarantined', '--match-all')
 $preview = @(Get-Cases $logs discovery)

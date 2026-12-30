@@ -13,6 +13,32 @@ if (args.Length == 0 || (args.Length == 1 && args[0] is "--help" or "-h"))
 
 try
 {
+    if (AppDomain.CurrentDomain.IsDefaultAppDomain())
+    {
+        var assembly = Path.GetFullPath(args[1]);
+        if (!File.Exists(assembly))
+            throw new FileNotFoundException("Test assembly was not found.", assembly);
+
+        // ASP.NET host proxies must resolve their types from the test assembly's directory.
+        // Keep the event listener and exception capture in that same domain.
+        var setup = new AppDomainSetup
+        {
+            ApplicationBase = Path.GetDirectoryName(assembly),
+            ConfigurationFile = assembly + ".config",
+            // Preserve .NET 4.8 stack traces with portable PDB source locations.
+            TargetFrameworkName = AppDomain.CurrentDomain.SetupInformation.TargetFrameworkName
+        };
+        var domain = AppDomain.CreateDomain("test-domain-" + Path.GetFileName(assembly), null, setup);
+        try
+        {
+            return domain.ExecuteAssembly(typeof(Program).Assembly.Location, args);
+        }
+        finally
+        {
+            AppDomain.Unload(domain);
+        }
+    }
+
     var options = RunnerOptions.Parse(args);
     using var events = new StreamWriter(new FileStream(options.EventPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
     {
@@ -31,9 +57,6 @@ try
 
     try
     {
-        if (!File.Exists(options.AssemblyPath))
-            throw new FileNotFoundException("Test assembly was not found.", options.AssemblyPath);
-
         Directory.SetCurrentDirectory(Path.GetDirectoryName(options.AssemblyPath)!);
         var runner = new RemoteTestRunner(1);
         try

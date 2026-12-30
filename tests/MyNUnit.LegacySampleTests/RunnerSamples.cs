@@ -1,5 +1,7 @@
 using System;
+using System.Configuration;
 using System.Diagnostics;
+using System.IO;
 using NUnit.Framework;
 using Win32Exception = System.ComponentModel.Win32Exception;
 
@@ -39,6 +41,20 @@ public sealed class AccessViolationRecovery
 [Category("Legacy")]
 public sealed class RunnerSamples
 {
+    [Test]
+    public void UsesTestAssemblyDomain()
+    {
+        var domain = AppDomain.CurrentDomain;
+        var assembly = typeof(RunnerSamples).Assembly.Location;
+        var directory = Path.GetDirectoryName(assembly);
+        Assert.IsFalse(domain.IsDefaultAppDomain());
+        Assert.AreEqual(directory, domain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
+        Assert.AreEqual(directory, Directory.GetCurrentDirectory());
+        Assert.AreEqual(assembly + ".config", domain.SetupInformation.ConfigurationFile);
+        Assert.AreEqual("legacy-sample", ConfigurationManager.AppSettings["TestDomainMarker"]);
+        Assert.AreEqual(".NETFramework,Version=v4.8", domain.SetupInformation.TargetFrameworkName);
+    }
+
     [TestCase(1)]
     [TestCase(2)]
     [Category("Network")]
