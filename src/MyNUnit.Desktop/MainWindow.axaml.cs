@@ -202,8 +202,27 @@ internal sealed partial class MainWindow : Window
     private void OpenCategoryRule(object? sender, RoutedEventArgs e) => CategoriesPanel.OpenRule();
     private async void RunOrStop(object? sender, RoutedEventArgs e)
     {
-        if (workspace.IsBusy)
+        if (workspace.IsDiscovering)
             workspace.Stop();
+        else if (workspace.IsBusy)
+        {
+            if (!workspace.CanRunOrStop)
+                return;
+            var dialog = new StopRunWindow { RequestedThemeVariant = workspace.ColorThemeVariant };
+            // The runner can finish while the user is deciding.
+            void CloseWhenFinished(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+            {
+                if (args.PropertyName == nameof(Workspace.CanRunOrStop) && (!workspace.IsBusy || !workspace.CanRunOrStop))
+                    dialog.Close(false);
+            }
+            workspace.PropertyChanged += CloseWhenFinished;
+            try
+            {
+                if (await dialog.ShowDialog<bool>(this))
+                    workspace.Stop();
+            }
+            finally { workspace.PropertyChanged -= CloseWhenFinished; }
+        }
         else if (workspace.CanRunCheckedMatches)
             await workspace.RunCheckedMatchesAsync();
         else

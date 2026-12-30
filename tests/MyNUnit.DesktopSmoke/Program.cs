@@ -1393,13 +1393,17 @@ await session.Dispatch<int>(async () =>
         {
             workspace.Search = "LeavesForegroundThreadAlive";
             Click(runButton);
+            while (!workspace.IsBusy)
+                await Task.Delay(10, timeout.Token);
+            Click(runButton);
+            var pendingStop = window.OwnedWindows.OfType<StopRunWindow>().Single();
             while (workspace.IsBusy && workspace.Progress.Completed == 0)
                 await Task.Delay(25, timeout.Token);
             Require(workspace.Progress is { Completed: 1, Passed: 1 }, "The foreground-worker test did not finish.");
             var deadline = Task.Delay(TimeSpan.FromSeconds(4));
             while (workspace.IsBusy && !deadline.IsCompleted)
                 await Task.Delay(25, timeout.Token);
-            Require(!workspace.IsBusy && workspace.CanRun && runButton.IsEnabled &&
+            Require(!pendingStop.IsVisible && !workspace.IsBusy && workspace.CanRun && runButton.IsEnabled &&
                 ToolTip.GetTip(runButton)?.ToString()?.StartsWith("Run", StringComparison.Ordinal) == true &&
                 workspace.CanExportResult && workspace.CanExportLog,
                 $"Runner lingered after the final report or lost the result: {workspace.Status}, {workspace.Progress.Summary}");
@@ -1546,6 +1550,15 @@ await session.Dispatch<int>(async () =>
         categories.FindControl<Button>("RuleButton")!.Flyout!.Hide();
         Dispatcher.UIThread.RunJobs();
         Click(runButton);
+        var confirmation = window.OwnedWindows.OfType<StopRunWindow>().Single();
+        Require(workspace.IsBusy && waiting.Outcome == "Running", "Stop cancelled the run before confirmation.");
+        Click(confirmation.FindControl<Button>("KeepRunning")!);
+        Dispatcher.UIThread.RunJobs();
+        Require(!confirmation.IsVisible && workspace.IsBusy && waiting.Outcome == "Running",
+            "Dismissing the stop prompt interrupted the run.");
+        Click(runButton);
+        confirmation = window.OwnedWindows.OfType<StopRunWindow>().Single();
+        Click(confirmation.FindControl<Button>("ConfirmStop")!);
         await WaitForRun();
         Require(categories.GetVisualDescendants().OfType<Button>().Any(b => b.Classes.Contains("mode") && b.IsEffectivelyEnabled),
             "Category editing remained disabled after the run.");
