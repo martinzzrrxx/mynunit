@@ -1020,6 +1020,8 @@ internal sealed partial class Workspace : Bindable
         var expectedReport = names is null ? "discovery" : "result";
         var logged = new HashSet<string>(StringComparer.Ordinal);
         var accessViolation = false;
+        var fatalHeader = false;
+        var diagnostics = new StringBuilder();
         XElement[]? previous = null;
         async Task ReceiveAsync(RunnerEvent entry)
         {
@@ -1033,8 +1035,23 @@ internal sealed partial class Workspace : Bindable
             if (entry.Kind is "stdout" or "stderr" or "trace" or "test-stdout" or "test-stderr")
             {
                 var text = entry.Text ?? "";
-                if (entry.Kind == "stderr" && stderr.Length == 0 && !string.IsNullOrWhiteSpace(text))
-                    stderr = text.Trim();
+                if (entry.Kind == "stderr")
+                {
+                    if (stderr.Length == 0 && !string.IsNullOrWhiteSpace(text))
+                        stderr = text.Trim();
+                    // Keep a bounded stderr tail for localized CLR errors. When the header is
+                    // recognizable, discard unrelated lines that preceded the exception.
+                    if (text.TrimStart().StartsWith("Unhandled Exception:", StringComparison.OrdinalIgnoreCase) ||
+                        text.TrimStart().StartsWith("Unhandled exception.", StringComparison.OrdinalIgnoreCase))
+                    {
+                        fatalHeader = true;
+                        diagnostics.Clear();
+                    }
+                    const int limit = 64 * 1024;
+                    if (!fatalHeader && diagnostics.Length + text.Length > limit)
+                        diagnostics.Clear();
+                    diagnostics.Append(text, 0, Math.Min(text.Length, limit - diagnostics.Length));
+                }
                 AppendLog(text, entry.TestId, entry.Kind == "trace");
                 return;
             }
@@ -1072,12 +1089,20 @@ internal sealed partial class Workspace : Bindable
             code = await Task.Run(() => RunnerProcess.ExecuteAsync(path, names, identifyCases, ReceiveAsync, token), token);
             token.ThrowIfCancellationRequested();
             const int statusAccessViolation = unchecked((int)0xC0000005);
-            if (names == null || receivedReport || code == 0 || (code != statusAccessViolation && !accessViolation))
+            const int clrException = unchecked((int)0xE0434352);
+            const int aborted = 134; // SIGABRT on Unix
+            if (names == null || receivedReport || code == 0)
                 break;
 
-            if (!RecordAccessViolation(code, logged, onEvent))
+            var violation = code == statusAccessViolation || accessViolation;
+            // A normal runner error, an early exit and a user cancellation must not restart tests.
+            if (!violation && code != clrException && !(code == aborted && fatalHeader))
+                break;
+            var reason = violation ? "access violation" : "unhandled exception";
+            var diagnostic = fatalHeader || code == clrException ? diagnostics.ToString() : "";
+            if (!RecordRunnerCrash(code, violation, diagnostic, logged, onEvent))
             {
-                Status = "Runner exited with an access violation before an active test could be identified.";
+                Status = $"Runner exited with an {reason} before an active test could be identified.";
                 AppendLog(Status + Environment.NewLine);
                 return false;
             }
@@ -1092,14 +1117,16 @@ internal sealed partial class Workspace : Bindable
             // Never restart a completed case or loop on an unchanged selection.
             if (remaining.Length >= names.Length || remaining.Any(results.ContainsKey))
             {
-                Status = "Cannot safely resume after an access violation because test names are ambiguous.";
+                Status = $"Cannot safely resume after an {reason} because test names are ambiguous.";
                 return false;
             }
             names = remaining;
-            Status = $"Restarting runner after access violation · {names.Length:N0} cases remaining…";
+            Status = $"Restarting runner after {reason} · {names.Length:N0} cases remaining…";
             AppendLog(Status + Environment.NewLine);
             runnerError = stderr = "";
             accessViolation = false;
+            fatalHeader = false;
+            diagnostics.Clear();
         }
         if (code == 0 || (names is not null && code == 1))
         {
@@ -1113,12 +1140,23 @@ internal sealed partial class Workspace : Bindable
         return false;
     }
 
-    private bool RecordAccessViolation(int code, HashSet<string> logged, Action<RunnerEvent, XElement?> onEvent)
+    private bool RecordRunnerCrash(int code, bool violation, string diagnostic, HashSet<string> logged,
+        Action<RunnerEvent, XElement?> onEvent)
     {
         var active = Progress.Tiles.Where(t => t.Outcome == "Running").ToArray();
-        var message = $"Runner exited with an access violation (AccessViolationException, exit code 0x{code:X8}).";
+        var message = violation
+            ? $"Runner exited with an access violation (AccessViolationException, exit code 0x{code:X8})."
+            : $"Runner exited with an unhandled exception (exit code 0x{code:X8}).";
         if (active.Length > 1)
             message += " Multiple tests were running. The faulting test could not be identified.";
+        // Standard error is plain text and may contain control characters illegal in NUnit XML.
+        var clean = new StringBuilder();
+        foreach (var rune in diagnostic.EnumerateRunes())
+            if (!rune.IsBmp || System.Xml.XmlConvert.IsXmlChar((char)rune.Value))
+                clean.Append(rune);
+        var lines = clean.ToString().Trim().Split('\n', 2);
+        if (lines[0].Length > 0)
+            message = lines[0].TrimEnd() + Environment.NewLine + message;
         foreach (var tile in active)
         {
             var original = originalNames.GetValueOrDefault(tile.FullName);
@@ -1127,7 +1165,8 @@ internal sealed partial class Workspace : Bindable
                 tile.Id == null ? null : new XAttribute("id", tile.Id),
                 new XAttribute("name", tile.Name), new XAttribute("fullname", tile.FullName),
                 new XAttribute("result", "Failed"), new XAttribute("label", "Error"),
-                new XElement("failure", new XElement("message", message)));
+                new XElement("failure", new XElement("message", message),
+                    lines.Length == 2 ? new XElement("stack-trace", lines[1].TrimEnd()) : null));
             LogResult(failure, logged);
             onEvent(new RunnerEvent("nunit-event"), failure);
         }

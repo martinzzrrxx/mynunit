@@ -1370,6 +1370,22 @@ await session.Dispatch<int>(async () =>
 
         if (OperatingSystem.IsWindows())
         {
+            workspace.Search = "UnhandledExceptionRecovery";
+            await workspace.RunMatchedAsync();
+            Require(workspace.Progress is { Total: 3, Completed: 3, Failed: 1, Passed: 2 } &&
+                workspace.Progress.Tiles.Single(t => t.Name == "B_BackgroundException").Outcome == "Failed" &&
+                workspace.Progress.Tiles.Single(t => t.Name == "C_Continue").Outcome == "Passed",
+                $"Unhandled exception interrupted the batch: {workspace.Status}, {workspace.Progress.Summary}");
+            var combined = XDocument.Parse(await Export(xml: true)).Descendants("test-case").ToArray();
+            var crash = combined.Single(t => (string?)t.Attribute("name") == "B_BackgroundException");
+            const string diagnostic = "Remote host disconnected during SSL negotiation.";
+            var savedCrash = RunHistory.ReadResults(workspace.ListRuns()[0].Run, includeDetails: true)
+                .Single(t => t.FullName.EndsWith(".B_BackgroundException", StringComparison.Ordinal));
+            Require(combined.Length == 3 && crash.Element("failure")?.Element("message")?.Value.Contains(diagnostic) == true &&
+                savedCrash.Message.Contains(diagnostic) && savedCrash.Stack.Contains("RunnerSamples.cs") &&
+                (await Export(xml: false)).Contains("Restarting runner after unhandled exception"),
+                "The recovered report or history lost the unhandled exception or its stack.");
+
             workspace.Search = "AccessViolationRecovery";
             await workspace.RunMatchedAsync();
             Require(workspace.Progress is { Total: 3, Completed: 3, Failed: 1, Passed: 2 } &&

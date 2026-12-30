@@ -18,6 +18,26 @@ public sealed class RepeatedNames
 }
 
 [TestFixture]
+[NonParallelizable]
+public sealed class UnhandledExceptionRecovery
+{
+    [Test, Order(1)]
+    public void A_Completed() { }
+
+    [Test, Order(2)]
+    public void B_BackgroundException()
+    {
+        var worker = new Thread(() =>
+            throw new InvalidOperationException("Remote host disconnected during SSL negotiation."));
+        worker.Start();
+        worker.Join();
+    }
+
+    [Test, Order(3)]
+    public void C_Continue() { }
+}
+
+[TestFixture]
 public sealed class AccessViolationRecovery
 {
     [Test, Order(1)]
