@@ -18,6 +18,7 @@
     <Reference Include="nunit.core.interfaces" HintPath="$(PkgNUnit_Extension_NUnitV2Driver)/tools/nunit.core.interfaces.dll" />
     <Reference Include="nunit.v2.driver" HintPath="$(PkgNUnit_Extension_NUnitV2Driver)/tools/nunit.v2.driver.dll" />
     <Compile Include="../MyNUnit.Runner/RunnerOptions.cs" Link="RunnerOptions.cs" />
+    <Compile Include="../MyNUnit.Runner/CaseNames.cs" Link="CaseNames.cs" />
     <Compile Include="../MyNUnit.Runner/FailureCodeCapture.cs" Link="FailureCodeCapture.cs" />
   </ItemGroup>
 </Project>

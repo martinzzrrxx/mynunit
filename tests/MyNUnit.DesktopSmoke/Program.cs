@@ -150,7 +150,6 @@ await session.Dispatch<int>(async () =>
         VerifyLogStorage();
         VerifyProgressGroups();
         VerifySkippedGroups();
-        VerifyDuplicateNames(args[0]);
         VerifyRunDifferences();
         VerifyHeatmap(window, workspace);
         await VerifySavedSettings();
@@ -515,6 +514,11 @@ await session.Dispatch<int>(async () =>
             }
             using (var ambiguous = history.Load(model.AssemblyPath, "rebuilt", [kept, kept], timeout.Token))
                 Require(ambiguous == null, "A duplicate name inherited a previous result.");
+            var latestRun = history.ReadList(model.AssemblyPath)[0];
+            var renamed = kept with { FullName = "mynunit:case:one", OriginalName = kept.FullName };
+            using (var oldNames = RunHistory.Open(latestRun.Run, latestRun.Stats!.Version,
+                [renamed, renamed with { FullName = "mynunit:case:two" }], timeout.Token))
+                Require(oldNames == null, "An old ambiguous result became a rerun target on the same build.");
             model.AssemblyPath = copy;
             await model.DiscoverAsync();
             Require(model.Search == "" && model.IncludedCount == 1 && model.CanRunCheckedMatches &&
@@ -1298,6 +1302,60 @@ await session.Dispatch<int>(async () =>
         Require(details.SelectedIndex == 0 && workspace.SelectedDetail.Contains(message, StringComparison.Ordinal) &&
             workspace.Source.Lines.Any(line => line.IsTarget), "Clicking a filtered-out case's tile did not open its failure.");
 
+        workspace.Search = "SameCase";
+        var repeated = FindCases(workspace.TestTree).OrderBy(n => n.Case!.FullName).ToArray();
+        Require(repeated.Select(n => n.Name).SequenceEqual(["SameCase", "SameCase"]) &&
+            repeated[0].Case!.FullName != repeated[1].Case!.FullName, "Repeated names should only differ internally.");
+        var originalName = repeated[0].Case!.NUnitFullName;
+        var allOccurrences = new CategoryExpression($"test == \"{originalName}\"").Parse();
+        Require(repeated.All(n => allOccurrences(n.Case!)) && repeated.All(n => !n.Case!.FullName.StartsWith(originalName)),
+            "Exact rules should match all occurrences and internal keys must not use display-name suffixes.");
+        await workspace.RunMatchedAsync();
+        Require(repeated[0].Outcome == "Passed" && repeated[1].Outcome == "Failed" &&
+            workspace.Progress is { Total: 2, Passed: 1, Failed: 1 }, $"Same-name results collided. {workspace.Status}");
+        foreach (var item in repeated)
+        {
+            workspace.SelectedNode = item;
+            Require(workspace.SelectedTitle == originalName && !workspace.SelectedDetail.Contains(item.Case!.FullName) &&
+                workspace.Progress.SelectedTile?.DisplayName == originalName, "Internal key leaked into test details.");
+            var output = string.Concat((workspace.SelectedOutput ?? []).Select(row => row.Raw));
+            Require(item.Outcome == "Passed" ? output.Contains("case-1") && !output.Contains("case-2")
+                : output.Contains("case-2") && !output.Contains("case-1"), "Same-name output was misattributed.");
+        }
+        var sameXml = XDocument.Parse(await Export(xml: true)).Descendants("test-case").ToArray();
+        Require(sameXml.Length == 2 && sameXml.All(t => (string?)t.Attribute("name") == "SameCase" &&
+            (string?)t.Attribute("fullname") == originalName && t.Attribute("mynunit-original") == null) &&
+            sameXml.Select(t => (string?)t.Attribute("id")).Distinct().Count() == 2,
+            "XML export should preserve NUnit names and IDs.");
+        var duplicateRun = workspace.ListRuns()[0];
+        var sameHistory = RunHistory.ReadResults(duplicateRun.Run, includeDetails: true);
+        Require(sameHistory.Select(t => t.FullName).Distinct().Count() == 2, "History merged repeated tests.");
+        var secondKey = repeated[1].Case!.FullName;
+        var savedDuplicates = new SavedRunWindow(duplicateRun, secondKey);
+        savedDuplicates.Show(window);
+        try
+        {
+            while (savedDuplicates.FindControl<TextBlock>("Header")!.Text == "Loading saved results…")
+                await Task.Delay(10, timeout.Token);
+            Dispatcher.UIThread.RunJobs();
+            Require(savedDuplicates.FindControl<ListBox>("Tests")!.SelectedItem is RunTile saved &&
+                saved.FullName == secondKey && saved.DisplayName == originalName,
+                "Opening history for the second duplicate selected the wrong result.");
+        }
+        finally { savedDuplicates.Close(); }
+        await workspace.RerunFailedAsync();
+        Require(workspace.Progress.Tiles.Single() is { Name: "SameCase", Outcome: "Failed" },
+            "Rerunning a failed case selected its sibling.");
+        repeated[0].IsChecked = true;
+        await workspace.RunCheckedMatchesAsync();
+        Require(workspace.Progress.Tiles.Single() is { Name: "SameCase", Outcome: "Passed" },
+            "Checking a case selected its sibling.");
+        repeated[0].IsChecked = false;
+        Require(await workspace.TestHistoryAsync(repeated[0].Case!.FullName, timeout.Token) is
+                { Ambiguous: 0, Stats: { Passed: 2, Failed: 0 } } &&
+            await workspace.TestHistoryAsync(repeated[1].Case!.FullName, timeout.Token) is
+                { Ambiguous: 0, Stats: { Passed: 0, Failed: 2 } }, "Same-name cases shared history.");
+
         workspace.Search = "RequiresSetup";
         var setup = FindCases(workspace.TestTree).Single();
         workspace.SelectedNode = setup;
@@ -2022,31 +2080,6 @@ static void VerifyRunDifferences()
         changed.Matches("Differences") &&
         aligned is [{ Changed: false }, { Before: "", After: "extra", Changed: true }, { Changed: false }],
         "A new error or inserted frame was not aligned correctly.");
-}
-
-static void VerifyDuplicateNames(string assemblyPath)
-{
-    var tests = TestCatalog.Read("""
-        <test-suite type="Assembly">
-          <test-suite name="CopyGroup">
-            <test-case id="1" name="Move" fullname="Fixture.Move" classname="MyNUnit.SampleTests.RunnerSamples" methodname="FailsWithSourceLocation"/>
-          </test-suite>
-          <test-suite name="MoveGroup" fullname="Fixture.Move">
-            <test-case id="2" name="Move" fullname="Other.Move"/>
-            <test-case id="3" name="Move" fullname="Fixture.Move" classname="MyNUnit.SampleTests.RunnerSamples" methodname="WritesLongRunLog"/>
-          </test-suite>
-        </test-suite>
-        """);
-    Require(TestCatalog.DuplicateNameError(tests[..2], assemblyPath) == "", "A shared short name or suite name caused a false conflict.");
-    var error = TestCatalog.DuplicateNameError(tests, assemblyPath);
-    Require(error.Contains("Fixture.Move") && error.Contains("CopyGroup") && error.Contains("MoveGroup") &&
-        !error.Contains("Other.Move"), "The duplicate name error did not identify the conflicting groups.");
-    var lines = System.Text.RegularExpressions.Regex.Matches(error, @"RunnerSamples\.cs:(\d+)")
-        .Select(match => int.Parse(match.Groups[1].Value)).ToArray();
-    Require(lines.Length == 2 && lines[0] > 0 && lines[1] > lines[0], error);
-    var fallback = TestCatalog.DuplicateNameError(tests, assemblyPath + ".missing");
-    Require(fallback.Contains("CopyGroup") && fallback.Contains("MoveGroup") && !fallback.Contains(".cs:"),
-        "Missing symbols suppressed the conflict or produced an invalid location.");
 }
 
 static void VerifySkippedGroups()

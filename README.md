@@ -26,6 +26,10 @@ The portable ZIP uses manual updates. To switch to in-app updates, close the por
 
 Use **Search tests** to narrow the tree. Check a group to select all matching tests in that group, or right-click a test or group to run it directly.
 
+Cases with the same full NUnit name keep their original names. You can check, run, and review each row separately. An exact `test` rule matches all occurrences of the name. Exported NUnit XML keeps the original names and IDs.
+
+MyNUnit distinguishes identically named cases from the same method by discovery order before filtering. If that order changes, history may refer to a different input in a later build. Use distinct names when comparing those inputs across builds.
+
 When you check a whole group, **Reload** also selects new tests added to that group. Checking tests individually, unchecking a member, or checking only a filtered subset keeps the selection limited to specific tests.
 
 **Run uses the checked tests that match the current filters.** If none of the matching tests are checked, it runs **all matching tests**. Hover over the button to check the scope before starting.

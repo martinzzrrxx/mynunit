@@ -183,13 +183,6 @@
                             Foreground="{DynamicResource SkippedText}" FontWeight="SemiBold" Click="DismissPreviousBuild" />
                 </Grid>
             </Border>
-            <Border IsVisible="{Binding HasDuplicateNames}" Background="{DynamicResource ErrorSurface}"
-                    BorderBrush="{DynamicResource ErrorAccent}" BorderThickness="3,0,0,0" Padding="12,5">
-                <ScrollViewer MaxHeight="96" HorizontalScrollBarVisibility="Disabled">
-                    <SelectableTextBlock Text="{Binding DuplicateNameError}" TextWrapping="Wrap"
-                                         Foreground="{DynamicResource ErrorText}" />
-                </ScrollViewer>
-            </Border>
             <Border IsVisible="{Binding ShowAssemblyChange}" Background="{DynamicResource ErrorSurface}"
                     BorderBrush="{DynamicResource ErrorAccent}" BorderThickness="3,0,0,0" Padding="12,3">
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">

@@ -24,7 +24,7 @@ internal sealed record HistoryRow(RunHistory.Entry Run, RunHistory.Totals? Stats
 internal sealed partial class RunHistory(string directory)
 {
     private sealed record Case(string FullName, string Name, string? Id, string Outcome, string Duration,
-        bool Ignored = false, decimal? Seconds = null);
+        bool Ignored = false, decimal? Seconds = null, string? OriginalName = null);
     private sealed record Summary(string Version, string FileStem, TimeSpan Elapsed, Case[] Cases,
         Dictionary<string, RunnerErrorCode> Codes);
 
@@ -207,7 +207,7 @@ internal sealed partial class RunHistory(string directory)
             return new RunResult(c.FullName, ignored ? "Ignored" : c.Outcome, c.Duration,
                 test == null ? c.Seconds : Workspace.DurationSeconds(test) ?? c.Seconds,
                 failed ? Workspace.ResultMessage(test!, summary.Codes).ReplaceLineEndings("\n") : "",
-                failed ? Workspace.FailureStack(test!)?.TrimEnd().ReplaceLineEndings("\n") ?? "" : "");
+                failed ? Workspace.FailureStack(test!)?.TrimEnd().ReplaceLineEndings("\n") ?? "" : "", c.OriginalName);
         }).ToArray();
     }
 
@@ -225,7 +225,8 @@ internal sealed partial class RunHistory(string directory)
                 Stream Create(string name) => zip.CreateEntry(name, CompressionLevel.Fastest).Open();
                 var cases = progress.Tiles.Select(t => new Case(t.FullName, t.Name, t.Id, t.Outcome, t.Duration,
                     (string?)t.Result?.Attribute("label") == "Ignored",
-                    t.Result == null ? null : Workspace.DurationSeconds(t.Result))).ToArray();
+                    t.Result == null ? null : Workspace.DurationSeconds(t.Result),
+                    t.DisplayName == t.FullName ? null : t.DisplayName)).ToArray();
                 using (var stream = Create("totals.json"))
                     JsonSerializer.Serialize(stream, Count(cases, progress.Elapsed, version) with { Scope = scope });
                 using (var stream = Create("summary.json"))
@@ -302,9 +303,10 @@ internal sealed partial class RunHistory(string directory)
         var summary = ReadSummary(zip);
         var previousBuild = version != null && summary.Version != version;
         HashSet<string>? matches = null;
-        if (previousBuild)
+        if (previousBuild || catalog?.Any(test => test.OriginalName != null) == true)
         {
-            // NUnit IDs belong to the saved run. Only unambiguous full names survive a rebuild.
+            // Old archives can contain unnumbered duplicates even for the same build.
+            // Never restore those names as targets for Rerun failed.
             static IEnumerable<string> UniqueNames(IEnumerable<string> names) =>
                 names.CountBy(name => name, StringComparer.Ordinal)
                     .Where(pair => pair.Value == 1 && pair.Key.Length > 0).Select(pair => pair.Key);
@@ -332,7 +334,7 @@ internal sealed partial class RunHistory(string directory)
         }
         var tiles = summary.Cases.Where(c => matches == null || matches.Contains(c.FullName)).Select(c =>
         {
-            var tile = new RunTile(c.FullName, c.Name, c.Id);
+            var tile = new RunTile(c.FullName, c.Name, c.Id, c.OriginalName);
             var result = c.Id is null ? results.GetValueOrDefault(c.FullName) : byId.GetValueOrDefault(c.Id);
             if (result != null)
                 tile.Complete(result, c.Duration);

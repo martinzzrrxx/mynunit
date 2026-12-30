@@ -26,7 +26,7 @@
                         <DataTemplate x:DataType="local:RunTile">
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" ToolTip.Tip="{Binding Summary}">
                                 <local:OutcomeIcon Outcome="{Binding Outcome}" />
-                                <TextBlock Grid.Column="1" Text="{Binding FullName}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="2" Text="{Binding Duration}" Classes="muted" />
                             </Grid>
                         </DataTemplate>

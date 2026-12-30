@@ -113,9 +113,21 @@ internal sealed class RunArtifacts : IDisposable
         int Count(string outcome) => cases.Count(test => (string?)test.Attribute("result") == outcome);
     }
 
-    public Task WriteResultAsync(Stream target) =>
-        (result ?? throw new InvalidOperationException("This run has no final NUnit result."))
-        .SaveAsync(target, SaveOptions.None, CancellationToken.None);
+    public Task WriteResultAsync(Stream target)
+    {
+        var report = result ?? throw new InvalidOperationException("This run has no final NUnit result.");
+        // History keeps independent case names. External NUnit consumers expect the original names.
+        if (report.Descendants("test-case").Attributes("mynunit-original").Any())
+        {
+            report = new XDocument(report);
+            foreach (var marker in report.Descendants("test-case").Attributes("mynunit-original").ToArray())
+            {
+                marker.Parent!.SetAttributeValue("fullname", marker.Value);
+                marker.Remove();
+            }
+        }
+        return report.SaveAsync(target, SaveOptions.None, CancellationToken.None);
+    }
 
     public async Task WriteLogAsync(Stream target)
     {

@@ -8,6 +8,8 @@ internal sealed class RunnerOptions(string command, string assemblyPath)
     public string Command { get; } = command;
     public string AssemblyPath { get; } = assemblyPath;
     public string EventPath { get; private set; } = "";
+    public CaseNames? Cases { get; private set; }
+    public IReadOnlyCollection<string> Requested => testNames;
 
     private readonly List<string> testNames = [];
     private readonly List<string> includeCategories = [];
@@ -23,6 +25,11 @@ internal sealed class RunnerOptions(string command, string assemblyPath)
         for (var index = 2; index < args.Length; index++)
         {
             var option = args[index];
+            if (option == "--identify-cases")
+            {
+                options.Cases = new CaseNames();
+                continue;
+            }
             if (option == "--match-all")
             {
                 options.matchAll = true;
@@ -63,6 +70,8 @@ internal sealed class RunnerOptions(string command, string assemblyPath)
 
         if (options.EventPath.Length == 0)
             throw new ArgumentException("Specify an output path with --events.");
+        if (options.Cases != null && (options.includeCategories.Count != 0 || options.excludeCategories.Count != 0))
+            throw new ArgumentException("--identify-cases requires a prefiltered test list. Do not combine it with category options.");
 
         return options;
     }
@@ -70,7 +79,7 @@ internal sealed class RunnerOptions(string command, string assemblyPath)
     public string CreateFilter()
     {
         var clauses = new List<XElement>();
-        if (testNames.Count > 0)
+        if (Cases == null && testNames.Count > 0)
             clauses.Add(Combine("or", "test", testNames));
         if (includeCategories.Count > 0)
             clauses.Add(Combine(matchAll ? "and" : "or", "cat", includeCategories));

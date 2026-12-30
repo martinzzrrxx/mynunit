@@ -107,7 +107,7 @@ internal sealed partial class HistoryAnalysisView : UserControl
             return;
         var selected = Rows.SelectedItem;
         var query = Search.Text?.Trim() ?? "";
-        var tests = report.Tests.Where(row => row.FullName.Contains(query, StringComparison.OrdinalIgnoreCase));
+        var tests = report.Tests.Where(row => row.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase));
         IOrderedEnumerable<AnalysisRow> Order<T>(Func<AnalysisRow, T> key, IComparer<T>? comparer = null) =>
             descending ? tests.OrderByDescending(key, comparer) : tests.OrderBy(key, comparer);
         IOrderedEnumerable<AnalysisRow> Timed(Func<PerformanceTest, decimal> key) =>
@@ -117,7 +117,7 @@ internal sealed partial class HistoryAnalysisView : UserControl
 
         var ordered = sortHeader?.Name switch
         {
-            nameof(ByTest) or nameof(ByName) => Order(row => row.FullName, StringComparer.Ordinal),
+            nameof(ByTest) or nameof(ByName) => Order(row => row.DisplayName, StringComparer.Ordinal),
             nameof(ByRuns) => Flaky(stats => stats.Total),
             nameof(ByPassed) => Flaky(stats => stats.Passed),
             nameof(ByFailed) => Flaky(stats => stats.Failed),
@@ -133,7 +133,7 @@ internal sealed partial class HistoryAnalysisView : UserControl
             nameof(ByTrend) => Timed(row => row.Samples[^1]),
             _ => throw new InvalidOperationException("Unknown history column.")
         };
-        var visible = ordered.ThenBy(row => row.FullName, StringComparer.Ordinal).ToArray();
+        var visible = ordered.ThenBy(row => row.DisplayName, StringComparer.Ordinal).ToArray();
         Rows.ItemsSource = visible;
         if (selected is AnalysisRow row && visible.Contains(row))
             Rows.SelectedItem = row;

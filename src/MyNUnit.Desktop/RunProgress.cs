@@ -100,17 +100,19 @@ internal sealed class RunProgress : Bindable
     private double Percent => Total == 0 ? 0 : Math.Floor(1000d * Completed / Total) / 10;
     public string Summary => $"{Completed:N0}/{Total:N0} · {Percent:0.#}% · {Elapsed.TotalSeconds:0.0} s";
 
-    public void Start(IEnumerable<string> names)
+    public void Start(IEnumerable<string> names, IReadOnlyDictionary<string, string>? originals = null)
     {
         restoredElapsed = default;
         clock.Restart();
-        SetCases(names.Select(name => new RunTile(name, name)));
+        SetCases(names.Select(name => new RunTile(name, originals?.GetValueOrDefault(name) ?? name,
+            originalName: originals?.GetValueOrDefault(name))));
     }
 
     public void SetDiscoveredCases(IEnumerable<XElement> cases) => SetCases(cases
         .Where(test => test.Attribute("fullname") is not null)
         .Select(test => new RunTile((string)test.Attribute("fullname")!,
-            (string?)test.Attribute("name") ?? (string)test.Attribute("fullname")!, (string?)test.Attribute("id"))));
+            (string?)test.Attribute("name") ?? (string)test.Attribute("fullname")!, (string?)test.Attribute("id"),
+            (string?)test.Attribute("mynunit-original"))));
 
     private void SetCases(IEnumerable<RunTile> cases)
     {
@@ -160,7 +162,7 @@ internal sealed class RunProgress : Bindable
             }
             return tile;
         }
-        tile = Add(new RunTile(fullName, (string?)node.Attribute("name") ?? fullName, id));
+        tile = Add(new RunTile(fullName, (string?)node.Attribute("name") ?? fullName, id, (string?)node.Attribute("mynunit-original")));
         Regroup();
         NotifyCounts();
         return tile;
@@ -364,7 +366,7 @@ internal sealed class RunGroup(int start, int count, OutcomeFilter scope)
     }
 }
 
-internal sealed class RunTile(string fullName, string name, string? id = null)
+internal sealed class RunTile(string fullName, string name, string? id = null, string? originalName = null)
 {
     private static readonly IBrush Passed = Brush.Parse("#10B981");
     private static readonly IBrush Failed = Brush.Parse("#EF4444");
@@ -376,13 +378,14 @@ internal sealed class RunTile(string fullName, string name, string? id = null)
     private static readonly IBrush Unfinished = Brush.Parse("#8B5CF6");
 
     public string FullName { get; } = fullName;
+    public string DisplayName { get; } = originalName ?? fullName;
     public string Name { get; } = name;
     public string? Id { get; set; } = id;
     public int Index { get; set; }
     public string Outcome { get; private set; } = "Queued";
     public string Duration { get; private set; } = "";
     public XElement? Result { get; private set; }
-    public string Summary => Duration.Length == 0 ? $"{FullName}\n{Outcome}" : $"{FullName}\n{Outcome} · {Duration}";
+    public string Summary => Duration.Length == 0 ? $"{DisplayName}\n{Outcome}" : $"{DisplayName}\n{Outcome} · {Duration}";
     public IBrush Fill => Outcome is "Queued" or "Not run" ? PendingTile : ColorFor(Outcome);
     public static IBrush ColorFor(string outcome) => outcome switch
     {

@@ -1,7 +1,7 @@
 namespace MyNUnit.Desktop;
 
 internal sealed record RunResult(string FullName, string Outcome, string Duration, decimal? Seconds = null,
-    string Message = "", string Stack = "");
+    string Message = "", string Stack = "", string? OriginalName = null);
 
 internal sealed record SlowdownThreshold(decimal Percent = 50, decimal Seconds = 1)
 {
@@ -12,6 +12,7 @@ internal sealed record SlowdownThreshold(decimal Percent = 50, decimal Seconds =
 internal sealed record RunDifference(string FullName, RunResult? Before, RunResult? After, string Change)
 {
     public string BeforeText => Describe(Before);
+    public string DisplayName => After?.OriginalName ?? Before?.OriginalName ?? FullName;
     public string AfterText => Describe(After);
     public bool Regression => Change == "Regression";
     public bool Fixed => Change == "Fixed";

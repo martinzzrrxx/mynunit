@@ -366,7 +366,7 @@ internal sealed partial class RunHistoryWindow : Window
     {
         var query = Search.Text?.Trim() ?? "";
         var filter = Filter.SelectedItem as string;
-        var filtered = differences.Where(row => row.FullName.Contains(query, StringComparison.OrdinalIgnoreCase) && row.Matches(filter));
+        var filtered = differences.Where(row => row.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) && row.Matches(filter));
         var rows = RunDifference.Sort(filtered, SortOrder.SelectedItem as string).ToArray();
         Rows.SelectedIndex = -1;
         Rows.ItemsSource = rows;

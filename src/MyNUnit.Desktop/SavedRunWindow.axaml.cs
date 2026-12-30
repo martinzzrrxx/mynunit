@@ -36,23 +36,23 @@ internal sealed partial class SavedRunWindow : Window
                 Outcome.ItemsSource = snapshot.Tiles.Select(t => t.Outcome).Distinct().Order().Prepend("All outcomes").ToArray();
                 Outcome.SelectedIndex = 0;
                 Outcome.SelectionChanged += (_, _) => Filter();
-                Search.Text = focusTest ?? "";
-                Search.TextChanged += (_, _) => Filter();
+                Search.Text = snapshot.Tiles.FirstOrDefault(t => t.FullName == focusTest)?.DisplayName ?? focusTest ?? "";
+                Search.TextChanging += (_, _) => Filter();
                 Tests.SelectionChanged += (_, _) => SelectTest();
-                Filter();
+                Filter(focusTest);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex) { Header.Text = $"Could not open saved results. {ex.Message}"; }
         };
     }
 
-    private void Filter()
+    private void Filter(string? focusTest = null)
     {
         var query = Search.Text?.Trim() ?? "";
         var matches = snapshot!.Tiles.Where(t => (Outcome.SelectedIndex == 0 || t.Outcome == Outcome.SelectedItem as string) &&
-            t.FullName.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+            t.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
         Tests.ItemsSource = matches;
-        var exact = Array.FindIndex(matches, t => t.FullName == query);
+        var exact = Array.FindIndex(matches, t => focusTest == null ? t.DisplayName == query : t.FullName == focusTest);
         Tests.SelectedIndex = matches.Length == 0 ? -1 : Math.Max(0, exact);
         if (exact > 0)
             Tests.ScrollIntoView(exact);

@@ -58,7 +58,7 @@
                     <ListBox.DataTemplates>
                         <DataTemplate DataType="local:FlakyTest" x:DataType="local:FlakyTest">
                             <Grid ColumnDefinitions="*,58,72,72,86,82,122">
-                                <TextBlock Text="{Binding FullName}" ToolTip.Tip="{Binding FullName}" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                <TextBlock Text="{Binding DisplayName}" ToolTip.Tip="{Binding DisplayName}" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
                                 <TextBlock Grid.Column="1" Text="{Binding Stats.Total}" />
                                 <TextBlock Grid.Column="2" Text="{Binding Stats.Passed}" Foreground="{DynamicResource SuccessText}" />
                                 <TextBlock Grid.Column="3" Text="{Binding Stats.Failed}" Foreground="{DynamicResource ErrorText}" />
@@ -72,7 +72,7 @@
                         </DataTemplate>
                         <DataTemplate DataType="local:PerformanceTest" x:DataType="local:PerformanceTest">
                             <Grid ColumnDefinitions="*,58,84,84,84,84,90,118" Classes="cells">
-                                <TextBlock Text="{Binding FullName}" ToolTip.Tip="{Binding FullName}" Margin="0,0,10,0" />
+                                <TextBlock Text="{Binding DisplayName}" ToolTip.Tip="{Binding DisplayName}" Margin="0,0,10,0" />
                                 <TextBlock Grid.Column="1" Text="{Binding Runs}" />
                                 <TextBlock Grid.Column="2" Text="{Binding AverageText}" />
                                 <TextBlock Grid.Column="3" Text="{Binding MedianText}" />

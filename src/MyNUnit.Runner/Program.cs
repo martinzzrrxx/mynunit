@@ -24,6 +24,7 @@ try
 
     void WriteEvent(string kind, string? xml = null, string? text = null, string? testId = null, FailureCode? error = null)
     {
+        xml = options.Cases?.Apply(xml) ?? xml;
         var line = JsonSerializer.Serialize(new { kind, xml, text, testId, error });
         lock (events)
         {
@@ -37,7 +38,17 @@ try
         using var trace = runner.CaptureTrace((message, id) => WriteEvent("trace", text: message, testId: id));
         var filter = options.CreateFilter();
         runner.LoadTests();
-        var discovery = runner.Explore(filter);
+        var discovery = runner.Explore(options.Cases == null ? filter : "<filter/>");
+        if (options.Cases is { } cases)
+        {
+            var ids = cases.Resolve(discovery, options.Requested);
+            if (ids.Length > 0)
+            {
+                filter = new XElement("filter", new XElement("or", ids.Select(id => new XElement("id", id))))
+                    .ToString(SaveOptions.DisableFormatting);
+                discovery = runner.Explore(filter);
+            }
+        }
         WriteEvent("discovery", discovery, text: System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
 
         if (options.Command == "discover")

@@ -6,6 +6,19 @@ using Win32Exception = System.ComponentModel.Win32Exception;
 namespace MyNUnit.LegacySampleTests;
 
 [TestFixture]
+public sealed class RepeatedNames
+{
+    [TestCase(1, TestName = "SameCase")]
+    [TestCase(2, TestName = "SameCase")]
+    public void Check(int value)
+    {
+        Console.WriteLine($"case-{value}");
+        if (value == 2)
+            Assert.Fail("second case failed");
+    }
+}
+
+[TestFixture]
 public sealed class AccessViolationRecovery
 {
     [Test]

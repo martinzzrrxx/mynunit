@@ -12,9 +12,10 @@ internal sealed partial class TestHistoryWindow : Window
     public TestHistoryWindow(Workspace workspace, string fullName)
     {
         InitializeComponent();
-        Title = $"Test history · {fullName}";
-        TestName.Text = fullName;
-        ToolTip.SetTip(TestName, fullName);
+        var displayName = workspace.DisplayName(fullName);
+        Title = $"Test history · {displayName}";
+        TestName.Text = displayName;
+        ToolTip.SetTip(TestName, displayName);
         DurationFilter.ItemsSource = new[] { "All", "Failed", "Passed" };
         DurationFilter.SelectedIndex = 0;
         Closed += (_, _) =>

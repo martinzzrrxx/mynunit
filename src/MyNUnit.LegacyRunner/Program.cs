@@ -21,6 +21,7 @@ try
 
     void WriteEvent(string kind, string? xml = null, string? text = null, string? testId = null, FailureCode? error = null)
     {
+        xml = options.Cases?.Apply(xml) ?? xml;
         var line = JsonSerializer.Serialize(new { kind, xml, text, testId, error });
         lock (events)
         {
@@ -43,7 +44,22 @@ try
                 throw new InvalidOperationException(runner.Test.IgnoreReason ?? "NUnit 2 could not load the test assembly.");
 
             var filter = NUnit2FrameworkDriver.CreateNUnit2TestFilter(options.CreateFilter());
-            var discovery = runner.Test.ToXml(filter).OuterXml;
+            var discovery = runner.Test.ToXml(options.Cases == null ? filter : TestFilter.Empty).OuterXml;
+            if (options.Cases is { } cases)
+            {
+                var ids = cases.Resolve(discovery, options.Requested);
+                if (ids.Length > 0)
+                {
+                    var selected = new NUnit.Core.Filters.OrFilter();
+                    foreach (var id in ids)
+                    {
+                        var parts = id.Split('-');
+                        selected.Add(new NUnit.Core.Filters.IdFilter(int.Parse(parts[0]), TestID.Parse(parts[1])));
+                    }
+                    filter = selected;
+                    discovery = runner.Test.ToXml(filter).OuterXml;
+                }
+            }
             WriteEvent("discovery", discovery, text: System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
 
             if (options.Command == "discover")

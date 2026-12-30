@@ -7,7 +7,7 @@ internal sealed partial class FailureComparisonWindow : Window
     public FailureComparisonWindow(RunDifference row, string a, string b)
     {
         InitializeComponent();
-        TestName.Text = row.FullName;
+        TestName.Text = row.DisplayName;
         LeftTitle.Text = $"A · {a} · {row.BeforeText}";
         RightTitle.Text = $"B · {b} · {row.AfterText}";
         Summary.Text = row.Change == "Still failed"

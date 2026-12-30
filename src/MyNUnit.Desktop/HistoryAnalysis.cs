@@ -4,7 +4,10 @@ using System.Xml;
 namespace MyNUnit.Desktop;
 
 internal enum AnalysisKind { Flaky, Performance }
-internal abstract record AnalysisRow(string FullName);
+internal abstract record AnalysisRow(string FullName)
+{
+    public string DisplayName { get; init; } = FullName;
+}
 internal sealed record FlakyTest(string FullName, Stability Stats) : AnalysisRow(FullName);
 internal sealed record AnalysisReport(AnalysisRow[] Tests, int Scanned, int Unreadable, int Ambiguous);
 
@@ -43,6 +46,7 @@ internal sealed partial class RunHistory
             .Where(pair => pair.Value == 1 && pair.Key.Length > 0)
             .Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
         var stats = new Dictionary<string, Stability>(StringComparer.Ordinal);
+        var originals = new Dictionary<string, string>(StringComparer.Ordinal);
         var durations = new Dictionary<string, List<decimal>>(StringComparer.Ordinal);
         var matches = new Dictionary<string, Case?>(StringComparer.Ordinal);
         int scanned = 0, unreadable = 0, ambiguous = 0;
@@ -82,6 +86,8 @@ internal sealed partial class RunHistory
                 }
                 if (test.Ignored)
                     continue;
+                if (test.OriginalName != null)
+                    originals.TryAdd(name, test.OriginalName);
                 if (kind == AnalysisKind.Performance)
                 {
                     if (test.Outcome == "Passed" && test.Seconds is { } seconds)
@@ -98,8 +104,10 @@ internal sealed partial class RunHistory
             }
         }
         AnalysisRow[] tests = kind == AnalysisKind.Performance
-            ? durations.Select(pair => new PerformanceTest(pair.Key, pair.Value)).ToArray()
-            : stats.Where(pair => pair.Value.Changes > 0).Select(pair => new FlakyTest(pair.Key, pair.Value)).ToArray();
+            ? durations.Select(pair => new PerformanceTest(pair.Key, pair.Value)
+                { DisplayName = originals.GetValueOrDefault(pair.Key, pair.Key) }).ToArray()
+            : stats.Where(pair => pair.Value.Changes > 0).Select(pair => new FlakyTest(pair.Key, pair.Value)
+                { DisplayName = originals.GetValueOrDefault(pair.Key, pair.Key) }).ToArray();
         return new AnalysisReport(tests, scanned, unreadable, ambiguous);
     }
 

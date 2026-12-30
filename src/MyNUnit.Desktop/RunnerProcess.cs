@@ -15,7 +15,7 @@ internal static class RunnerProcess
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
     private static readonly TimeSpan ShutdownGrace = TimeSpan.FromSeconds(1);
 
-    public static async Task<int> ExecuteAsync(string assembly, string[]? tests,
+    public static async Task<int> ExecuteAsync(string assembly, string[]? tests, bool identifyCases,
         Func<RunnerEvent, Task> report, CancellationToken cancellationToken)
     {
         var legacy = UsesNUnit2(assembly);
@@ -34,6 +34,8 @@ internal static class RunnerProcess
         try
         {
             var start = CreateStartInfo(assembly, worker, eventPath, tests is not null, legacy);
+            if (identifyCases)
+                start.ArgumentList.Add("--identify-cases");
             if (tests is not null)
             {
                 await File.WriteAllTextAsync(testList, JsonSerializer.Serialize(tests), cancellationToken);

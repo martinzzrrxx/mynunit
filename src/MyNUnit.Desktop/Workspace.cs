@@ -40,6 +40,8 @@ internal sealed partial class Workspace : Bindable
     private CategoryPreset? selectedPreset;
     private string presetName = "";
     private TestCase[] catalog = [];
+    private Dictionary<string, string> originalNames = new(StringComparer.Ordinal);
+    internal string DisplayName(string key) => originalNames.GetValueOrDefault(key, key);
     private TestCase[] matches = [];
     private string? loadedAssembly;
     private AssemblyMonitor? assemblyMonitor;
@@ -56,8 +58,6 @@ internal sealed partial class Workspace : Bindable
     public bool NoMatchingResults => (Progress.IsFiltered || HasComparisonFilter) && matches.Length == 0 && outsideFilter is null;
     private string status = "Open a test assembly to discover its tests.";
     private string filterError = "";
-    public string DuplicateNameError { get; private set; } = "";
-    public bool HasDuplicateNames => DuplicateNameError.Length > 0;
     private bool showPreviousBuildBanner;
     public bool ShowPreviousBuildBanner
     {
@@ -300,7 +300,8 @@ internal sealed partial class Workspace : Bindable
 
     private XElement? SelectedResult => Progress.SelectedTile is { } tile ? tile.Result :
         SelectedNode?.Case is { } test ? results.GetValueOrDefault(test.FullName) : null;
-    public string SelectedTitle => Progress.SelectedTile?.FullName ?? SelectedNode?.Case?.FullName ?? "";
+    private string SelectedKey => Progress.SelectedTile?.FullName ?? SelectedNode?.Case?.FullName ?? "";
+    public string SelectedTitle => DisplayName(SelectedKey);
     public string SelectedOutcome => Progress.SelectedTile?.Outcome ?? SelectedNode?.Outcome ?? "";
     public string SelectedDuration => Progress.SelectedTile?.Duration ?? SelectedNode?.Duration ?? "";
     public bool HasFailure => SelectedResult is { } result && IsFailed(result);
@@ -379,7 +380,7 @@ internal sealed partial class Workspace : Bindable
                 if (message.Length > 0)
                     text.AppendLine(message).AppendLine();
             }
-            text.Append(fullName);
+            text.Append(DisplayName(fullName));
             if (test is not null && test.Categories.Count > 0)
                 text.AppendLine().Append("Categories: ").AppendJoin(", ", test.Categories.Order());
             if (result is null)
@@ -465,11 +466,10 @@ internal sealed partial class Workspace : Bindable
         // The runner has exited. Results remain read-only until discovery releases the busy state.
         RunHistory.Snapshot? restored = null;
         string? restoreError = null;
-        var (newCatalog, explorer, counts, duplicateNameError) = await Task.Run(() =>
+        var (newCatalog, explorer, counts) = await Task.Run(() =>
         {
             var tests = TestCatalog.Read(report);
             token.ThrowIfCancellationRequested();
-            var nameError = TestCatalog.DuplicateNameError(tests, path);
             selection = selection.ResolveGroups(tests);
             var categoryTotals = tests.SelectMany(test => test.Categories)
                 .CountBy(name => name, StringComparer.Ordinal).ToArray();
@@ -484,7 +484,7 @@ internal sealed partial class Workspace : Bindable
             try
             {
                 return (tests, BuildExplorer(tests, selection, replaceRun ? restored?.Results : results, token, outcomeFilter),
-                    categoryTotals, nameError);
+                    categoryTotals);
             }
             catch
             {
@@ -496,7 +496,7 @@ internal sealed partial class Workspace : Bindable
             restored?.Dispose();
         token.ThrowIfCancellationRequested();
 
-        var selectedName = switching ? saved?.SelectedTest : SelectedTitle;
+        var selectedName = switching ? saved?.SelectedTest : SelectedKey;
         if (switching)
         {
             selectionSaveDue = null;
@@ -541,9 +541,7 @@ internal sealed partial class Workspace : Bindable
         Notify(nameof(LoadedAssemblyPath));
         AssemblyPath = path;
         catalog = newCatalog;
-        DuplicateNameError = duplicateNameError;
-        Notify(nameof(DuplicateNameError));
-        Notify(nameof(HasDuplicateNames));
+        originalNames = catalog.Where(t => t.OriginalName != null).ToDictionary(t => t.FullName, t => t.NUnitFullName, StringComparer.Ordinal);
         categoryCounts = counts;
         checkedTests.IntersectWith(catalog.Select(test => test.FullName));
         RefreshCategories();
@@ -648,7 +646,7 @@ internal sealed partial class Workspace : Bindable
         {
             CheckedTests = checkedTests.Order(StringComparer.Ordinal).ToArray(),
             CheckedGroups = checkedGroups.Order(StringComparer.Ordinal).ToArray(),
-            SelectedTest = SelectedTitle
+            SelectedTest = SelectedKey
         };
         SaveSettings(settings =>
         {
@@ -809,7 +807,7 @@ internal sealed partial class Workspace : Bindable
         if (SelectedNode?.OutsideFilter == true)
             SelectedNode = null;
         RemoveOutsideFilter();
-        Progress.Start(names);
+        Progress.Start(names, originalNames);
         SyncProgressSelection();
         results.Clear();
         if (Progress.IsFiltered)
@@ -928,7 +926,7 @@ internal sealed partial class Workspace : Bindable
             return;
         var duration = FormatTestDuration(node);
         var elapsed = duration.Length > 0 ? $" · {duration}" : "";
-        AppendLog($"{node.Attribute("result")?.Value}  {name}{elapsed}{Environment.NewLine}");
+        AppendLog($"{node.Attribute("result")?.Value}  {DisplayName(name)}{elapsed}{Environment.NewLine}");
         if (node.Element("output") is { } output)
             AppendLog(output.Value, (string?)node.Attribute("id") ?? name);
         if (node.Element("failure")?.Element("message") is { } message)
@@ -1070,7 +1068,8 @@ internal sealed partial class Workspace : Bindable
         int code;
         while (true)
         {
-            code = await Task.Run(() => RunnerProcess.ExecuteAsync(path, names, ReceiveAsync, token), token);
+            var identifyCases = names == null || (originalNames.Count > 0 && names.Any(originalNames.ContainsKey));
+            code = await Task.Run(() => RunnerProcess.ExecuteAsync(path, names, identifyCases, ReceiveAsync, token), token);
             token.ThrowIfCancellationRequested();
             const int statusAccessViolation = unchecked((int)0xC0000005);
             if (names == null || receivedReport || code == 0 || (code != statusAccessViolation && !accessViolation))
@@ -1090,7 +1089,7 @@ internal sealed partial class Workspace : Bindable
                 onEvent(new RunnerEvent("result"), RecoveredReport(previous, null));
                 return true;
             }
-            // Filters select full names. Never restart a completed case or loop on an unchanged selection.
+            // Never restart a completed case or loop on an unchanged selection.
             if (remaining.Length >= names.Length || remaining.Any(results.ContainsKey))
             {
                 Status = "Cannot safely resume after an access violation because test names are ambiguous.";
@@ -1122,7 +1121,9 @@ internal sealed partial class Workspace : Bindable
             message += " Multiple tests were running. The faulting test could not be identified.";
         foreach (var tile in active)
         {
+            var original = originalNames.GetValueOrDefault(tile.FullName);
             var failure = new XElement("test-case",
+                original == null ? null : new XAttribute("mynunit-original", original),
                 tile.Id == null ? null : new XAttribute("id", tile.Id),
                 new XAttribute("name", tile.Name), new XAttribute("fullname", tile.FullName),
                 new XAttribute("result", "Failed"), new XAttribute("label", "Error"),
@@ -1213,7 +1214,7 @@ internal sealed partial class Workspace : Bindable
             filtered = tests.Where(test =>
                 (comparison == null || comparison.Contains(test.FullName)) &&
                 (outcomeFilter == OutcomeFilter.All || outcomeFilter.Matches(previousResults?.GetValueOrDefault(test.FullName))) &&
-                test.FullName.Contains(query, StringComparison.OrdinalIgnoreCase) && filter(test))
+                test.NUnitFullName.Contains(query, StringComparison.OrdinalIgnoreCase) && filter(test))
                 .ToArray();
         }
         catch (FormatException exception)
@@ -1294,7 +1295,7 @@ internal sealed partial class Workspace : Bindable
     private void RefreshSelectedOutput()
     {
         var id = (string?)SelectedResult?.Attribute("id") ?? Progress.SelectedTile?.Id ??
-            startedTests.GetValueOrDefault(SelectedTitle) ?? SelectedTitle;
+            startedTests.GetValueOrDefault(SelectedKey) ?? SelectedKey;
         LogRows? current;
         lock (outputLock)
             current = testOutput.GetValueOrDefault(id);

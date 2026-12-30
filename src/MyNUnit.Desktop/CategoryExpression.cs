@@ -62,7 +62,7 @@ internal sealed partial class CategoryExpression(string expression)
         var value = ReadValue();
         return field == "cat"
             ? test => test.Categories.Contains(value) != negate
-            : test => (test.FullName == value) != negate;
+            : test => (test.NUnitFullName == value) != negate;
     }
 
     private bool Take(string text)
