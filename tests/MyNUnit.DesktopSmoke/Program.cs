@@ -1818,6 +1818,12 @@ await session.Dispatch<int>(async () =>
             await restored.ExportAsync(restoredLog, xml: false);
             Require(Encoding.UTF8.GetString(restoredLog.ToArray()) == lastLog, "Restored log export changed.");
 
+            Require(MainWindow.FormatRecentFileName(@"D:\Dev\branches\v26\IPWorksAuth\tests\cppbin\Debug64\tests.exe") ==
+                    "tests.exe (IPWorksAuth)" &&
+                MainWindow.FormatRecentFileName("IPWorksVoIP/Tests/CppBin/Release/Tests.exe") == "Tests.exe (IPWorksVoIP)" &&
+                MainWindow.FormatRecentFileName(@"D:\Other\bin\Debug64\tests.exe") == "tests.exe" &&
+                MainWindow.FormatRecentFileName(@"D:\Product\tests\cppbin\Debug64\Other.dll") == "Other.dll",
+                "Recent should identify the product only for matching C++ test executables.");
             var recentPicker = restoredWindow.FindControl<ComboBox>("RecentAssemblyPicker") ??
                 throw new InvalidOperationException("Could not find the recent assembly picker.");
             var recentButton = recentPicker.FindAncestorOfType<Grid>()!;

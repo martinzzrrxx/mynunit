@@ -12,8 +12,24 @@ namespace MyNUnit.Desktop;
 
 internal sealed partial class MainWindow : Window
 {
-    public static readonly FuncValueConverter<string, string> RecentFileName =
-        new(path => Path.GetFileName(path) ?? "");
+    public static readonly FuncValueConverter<string, string> RecentFileName = new(FormatRecentFileName);
+
+    internal static string FormatRecentFileName(string? path)
+    {
+        if (string.IsNullOrEmpty(path))
+            return "";
+
+        // Product/tests/cppbin/<configuration>/tests.exe
+        var parts = path.Replace('\\', '/').Split('/');
+        var file = parts[^1];
+        if (parts.Length >= 5 && file.Equals("tests.exe", StringComparison.OrdinalIgnoreCase) &&
+            parts[^3].Equals("cppbin", StringComparison.OrdinalIgnoreCase) &&
+            parts[^4].Equals("tests", StringComparison.OrdinalIgnoreCase) &&
+            parts[^2].Length > 0 && parts[^5].Length > 0 && !parts[^5].EndsWith(':'))
+            return $"{file} ({parts[^5]})";
+
+        return file;
+    }
 
     private readonly Workspace workspace;
     private Size normalWindowSize;
