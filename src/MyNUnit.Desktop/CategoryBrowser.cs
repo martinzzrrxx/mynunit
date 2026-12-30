@@ -61,13 +61,16 @@ internal sealed partial class Workspace
 
     public void ToggleFavorite(CategoryChoice category)
     {
-        category.Favorite = !category.Favorite;
-        if (category.Favorite)
-            favorites.Add(category.Name);
-        else
-            favorites.Remove(category.Name);
-        FilterCategories();
-        ScheduleSelectionSave();
+        var pin = !category.Favorite;
+        SaveSettings(settings =>
+        {
+            var updated = settings.FavoriteCategories.ToHashSet(StringComparer.Ordinal);
+            if (pin)
+                updated.Add(category.Name);
+            else
+                updated.Remove(category.Name);
+            return settings with { FavoriteCategories = updated.Order(StringComparer.Ordinal).ToArray() };
+        });
     }
 
     private void RefreshCategories()

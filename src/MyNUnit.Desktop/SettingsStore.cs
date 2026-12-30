@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace MyNUnit.Desktop;
 
@@ -7,7 +8,8 @@ internal sealed record CategoryPreset(string Name, bool MatchAll, string Advance
 internal sealed record AssemblySelection(string Search, bool MatchAll, string AdvancedRule,
     string[] Include, string[] Exclude, string[] CheckedTests)
 {
-    public string[] Favorites { get; init; } = [];
+    [JsonPropertyName("Favorites"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? LegacyFavorites { get; init; }
     public string[] CheckedGroups { get; init; } = [];
     public Dictionary<string, bool> GroupExpansion { get; init; } = [];
     public Dictionary<string, bool> SearchExpansion { get; init; } = [];
@@ -38,6 +40,7 @@ internal sealed record WindowLayout(double Width, double Height, bool Maximized,
 internal sealed record DesktopSettings(string[] RecentAssemblies, CategoryPreset[] Presets, string BuildRoot, string LocalRoot)
 {
     public static DesktopSettings Empty { get; } = new([], [], "", "");
+    public string[] FavoriteCategories { get; init; } = [];
     public Dictionary<string, AssemblySelection> AssemblySelections { get; init; } = new();
     public WindowLayout? WindowLayout { get; init; }
     public string ColorTheme { get; init; } = "System";
@@ -68,8 +71,20 @@ internal sealed class SettingsStore(string path)
             return DesktopSettings.Empty;
 
         using var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        return JsonSerializer.Deserialize<DesktopSettings>(file, Options) ??
+        var settings = JsonSerializer.Deserialize<DesktopSettings>(file, Options) ??
             throw new InvalidDataException("The settings file is empty.");
+
+        // Merge older per-assembly stars once. The next save drops the old keys, even after unfavoriting.
+        HashSet<string>? merged = null;
+        foreach (var (path, selection) in settings.AssemblySelections)
+        {
+            if (selection.LegacyFavorites is not { } stars)
+                continue;
+            merged ??= new(settings.FavoriteCategories, StringComparer.Ordinal);
+            merged.UnionWith(stars);
+            settings.AssemblySelections[path] = selection with { LegacyFavorites = null };
+        }
+        return merged == null ? settings : settings with { FavoriteCategories = merged.Order(StringComparer.Ordinal).ToArray() };
     }
 
     public DesktopSettings Update(Func<DesktopSettings, DesktopSettings> update)

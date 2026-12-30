@@ -34,8 +34,20 @@ await session.Dispatch<int>(async () =>
 {
     var settingsDirectory = Directory.CreateTempSubdirectory("mynunit-smoke-settings-");
     var settingsPath = Path.Combine(settingsDirectory.FullName, "settings.json");
-    File.WriteAllText(settingsPath, """{"RecentAssemblies":[],"Presets":[],"BuildRoot":"","LocalRoot":"","Slowdown":null}""");
     var settingsStore = new SettingsStore(settingsPath);
+    File.WriteAllText(settingsPath, """
+        {"RecentAssemblies":[],"Presets":[],"BuildRoot":"","LocalRoot":"","AssemblySelections":{
+          "one":{"Search":"abc","MatchAll":false,"AdvancedRule":"","Include":["A"],"Exclude":[],"CheckedTests":[],"Favorites":["A","B"]},
+          "two":{"Search":"","MatchAll":false,"AdvancedRule":"","Include":[],"Exclude":[],"CheckedTests":[],"Favorites":["B","C"]}
+        }}
+        """);
+    Require(settingsStore.Load().FavoriteCategories.SequenceEqual(["A", "B", "C"]),
+        "Old per-assembly favorites should be merged without duplicates.");
+    settingsStore.Update(settings => settings with { FavoriteCategories = [] });
+    var migrated = settingsStore.Load();
+    Require(migrated.FavoriteCategories.Length == 0 && migrated.AssemblySelections["one"].Include.SequenceEqual(["A"]) &&
+        !File.ReadAllText(settingsPath).Contains("\"Favorites\""), "Old stars returned or migration changed filters.");
+    File.WriteAllText(settingsPath, """{"RecentAssemblies":[],"Presets":[],"BuildRoot":"","LocalRoot":"","Slowdown":null}""");
     var workspace = new Workspace(settingsStore);
     Require(workspace.Slowdown == new SlowdownThreshold(), "Invalid saved thresholds did not fall back to defaults.");
     var window = new MainWindow(workspace, null);
@@ -1745,8 +1757,10 @@ await session.Dispatch<int>(async () =>
                 while (restored.IsBusy)
                     await Task.Delay(25, timeout.Token);
                 Require(restored.LoadedAssemblyPath == otherPath && restored.Search != "Writes" &&
-                    !restored.Categories.Any(category => category.Favorite),
-                    $"Changing assemblies did not restore independent selections. {restored.Status}");
+                    restored.VisibleCategories.First() is { Name: "Network", Favorite: true },
+                    $"Changing assemblies should share favorites but restore independent filters. {restored.Status}");
+                restored.ToggleFavorite(restored.VisibleCategories.First());
+                Require(!settingsStore.Load().FavoriteCategories.Contains("Network"), "Removing a star was not saved globally.");
                 Require(restored.Progress is { Completed: 1, Passed: 1 } &&
                     restored.Progress.Tiles.Single().FullName.Contains("WritesAllOutput"),
                     "Switching assemblies did not restore the other assembly's result.");
@@ -1758,6 +1772,9 @@ await session.Dispatch<int>(async () =>
                 while (restored.IsBusy)
                     await Task.Delay(25, timeout.Token);
                 Require(restored.LoadedAssemblyPath == lastPath, restored.Status);
+                var sharedCategory = restored.Categories.Single(c => c.Name == "Network");
+                Require(!sharedCategory.Favorite, "Switching back restored a removed favorite.");
+                restored.ToggleFavorite(sharedCategory);
                 Require(restored.Progress.Tiles.Single().FullName.Contains("WritesOutput"),
                     "Switching back restored results from the wrong assembly.");
                 RequireSelection();

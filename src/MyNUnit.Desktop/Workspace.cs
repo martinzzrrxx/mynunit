@@ -75,6 +75,7 @@ internal sealed partial class Workspace : Bindable
         try
         {
             var settings = this.settingsStore.Load();
+            favorites.UnionWith(settings.FavoriteCategories);
             Slowdown = settings.Slowdown;
             recentAssemblies = settings.RecentAssemblies;
             savedSelections = new(settings.AssemblySelections, AssemblyPaths);
@@ -501,8 +502,6 @@ internal sealed partial class Workspace : Bindable
             selectionSaveDue = null;
             groupExpansion = new(selection.GroupExpansion);
             searchExpansion = new(selection.SearchExpansion);
-            favorites.Clear();
-            favorites.UnionWith(selection.Favorites);
             CategorySearch = "";
             CategoryTab = 0;
             Set(ref search, selection.Search, nameof(Search));
@@ -648,7 +647,6 @@ internal sealed partial class Workspace : Bindable
         var selection = CurrentSelection() with
         {
             CheckedTests = checkedTests.Order(StringComparer.Ordinal).ToArray(),
-            Favorites = favorites.Order(StringComparer.Ordinal).ToArray(),
             CheckedGroups = checkedGroups.Order(StringComparer.Ordinal).ToArray(),
             SelectedTest = SelectedTitle
         };
@@ -678,6 +676,14 @@ internal sealed partial class Workspace : Bindable
         try
         {
             var settings = settingsStore.Update(update);
+            if (!favorites.SetEquals(settings.FavoriteCategories))
+            {
+                favorites.Clear();
+                favorites.UnionWith(settings.FavoriteCategories);
+                foreach (var category in Categories)
+                    category.Favorite = favorites.Contains(category.Name);
+                FilterCategories();
+            }
             savedSelections = new(settings.AssemblySelections, AssemblyPaths);
             if (!recentAssemblies.SequenceEqual(settings.RecentAssemblies, StringComparer.Ordinal))
             {

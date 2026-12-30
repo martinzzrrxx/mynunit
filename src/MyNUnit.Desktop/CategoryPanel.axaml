@@ -174,7 +174,7 @@
                         <Border Classes.included="{Binding Included}" Classes.excluded="{Binding Excluded}" CornerRadius="2"
                                 BorderBrush="{DynamicResource RowDivider}" BorderThickness="0,0,0,1" ContextRequested="OpenMenu">
                             <Grid ColumnDefinitions="25,*,56,35,35" Height="22">
-                                <Button Classes="flat star" Classes.pinned="{Binding Favorite}" Click="Favorite" ToolTip.Tip="Toggle favorite"
+                                <Button Classes="flat star" Classes.pinned="{Binding Favorite}" Click="Favorite" ToolTip.Tip="Toggle favorite across all assemblies"
                                         AutomationProperties.Name="{Binding Name, StringFormat='Favorite {0}'}" />
                                 <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                            ToolTip.Tip="{Binding Name}"><Run Text="{Binding Before}"/><Run Text="{Binding Highlight}" Background="{DynamicResource CategoryMatch}"/><Run Text="{Binding After}"/></TextBlock>
