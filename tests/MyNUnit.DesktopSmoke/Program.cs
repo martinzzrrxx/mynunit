@@ -1703,6 +1703,22 @@ await session.Dispatch<int>(async () =>
         var quarantined = workspace.Categories.Single(category => category.Name == "Quarantined");
         var panel = window.FindControl<CategoryPanel>("CategoriesPanel")!;
         var box = panel.FindControl<TextBox>("CategorySearchBox")!;
+        var categoryList = panel.GetVisualDescendants().OfType<ListBox>().Single();
+        categoryList.MaxHeight = 72;
+        window.UpdateLayout();
+        var scrollBar = categoryList.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ScrollBar>()
+            .Single(bar => bar.Orientation == Avalonia.Layout.Orientation.Vertical);
+        var scrollLeft = scrollBar.TranslatePoint(default, panel)!.Value.X;
+        var outHeading = panel.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Out");
+        var outButton = categoryList.GetVisualDescendants().OfType<Button>()
+            .First(b => b.Classes.Contains("mode") && Grid.GetColumn(b) == 4);
+        var buttonRight = outButton.TranslatePoint(new Point(outButton.Bounds.Width, 0), panel)!.Value.X;
+        var headingCenter = outHeading.TranslatePoint(new Point(outHeading.Bounds.Width / 2, 0), panel)!.Value.X;
+        Require(scrollBar.Maximum > 0 && buttonRight < scrollLeft &&
+            Math.Abs(buttonRight - outButton.Bounds.Width / 2 - headingCenter) <= 1,
+            $"Category Out column misaligned: button right {buttonRight}, heading center {headingCenter}, scrollbar left {scrollLeft}.");
+        categoryList.ClearValue(Avalonia.Layout.Layoutable.MaxHeightProperty);
+        window.UpdateLayout();
         var originalTree = workspace.TestTree;
         var modifiers = RawInputModifiers.Control | RawInputModifiers.Shift;
         window.KeyPress(Key.F, modifiers, PhysicalKey.F, "f");

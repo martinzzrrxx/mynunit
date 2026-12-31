@@ -155,7 +155,7 @@
                     <Button Classes="flat tab" Classes.current="{Binding ExcludedCategories}" Click="ShowExcluded" Content="{Binding ExcludedCount, StringFormat='Excluded  {0}'}" />
                 </StackPanel>
             </Border>
-            <Border Grid.Row="2" Background="{DynamicResource SubtleSurface}" CornerRadius="2" Padding="7,0,12,0">
+            <Border Grid.Row="2" Background="{DynamicResource SubtleSurface}" CornerRadius="2" Padding="7,0,16,0">
                 <Grid ColumnDefinitions="*,56,35,35">
                     <TextBlock Text="Category" FontWeight="SemiBold" VerticalAlignment="Center" />
                     <Button Grid.Column="1" Classes="flat" MinHeight="21" Padding="2,0" Content="{Binding TestsHeading}" Click="SortTests"
@@ -167,7 +167,7 @@
             <TextBlock Grid.Row="3" Text="{Binding FilterError}" Foreground="{DynamicResource ErrorText}" TextTrimming="CharacterEllipsis"
                        ToolTip.Tip="{Binding FilterError}" IsVisible="{Binding HasFilterError}" />
             <ListBox Grid.Row="4" Background="Transparent" BorderThickness="0" Padding="0" Classes.rule="{Binding HasAdvancedRule}" Classes.locked="{Binding !CanEdit}"
-                     ScrollViewer.VerticalScrollBarVisibility="Visible" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.AllowAutoHide="False" ScrollViewer.VerticalScrollBarVisibility="Visible" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      ItemsSource="{Binding VisibleCategories}">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="local:CategoryChoice">
